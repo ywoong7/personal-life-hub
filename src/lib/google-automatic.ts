@@ -1,47 +1,97 @@
+import { randomUUID } from "node:crypto";
 import { db } from "./data/database";
 import { configuration } from "./google-contacts";
+import { review, insertPerson } from "./google-links";
 import { syncView, saveField } from "./google-sync";
 import { contactBaseline, decideChanges } from "./contact-changes";
+import { fromGoogle, compareContacts } from "./compare-contacts";
 
 type Baseline = Partial<ReturnType<typeof contactBaseline>>;
+type Review = Awaited<ReturnType<typeof review>>;
 
 export async function setAutomatic(form: FormData) {
   const account = configuration()?.email;
-  const id = String(form.get("id") ?? "");
-  if (!account || !id) return "blocked";
-  if (form.get("automatic") === "off") {
-    await db()`update google_contact_links set auto_baseline=null, auto_status=null, auto_checked=null
-      where person_id=${id} and account_email=${account}`;
-    return "off";
+  const action = form.get("automatic");
+  if (!account || (action !== "off" && action !== "on")) return "blocked";
+  await db()`update google_contacts_connection set auto_paused=${action === "off"} where account_email=${account}`;
+  return action;
+}
+
+function agreed(hub: Parameters<typeof contactBaseline>[0], google: Parameters<typeof contactBaseline>[0], baseline: Baseline) {
+  const values = contactBaseline(hub);
+  const next = {...baseline};
+  const decisions = decideChanges(hub, google, baseline);
+  for (const {field, decision} of decisions) if (decision === "unchanged") next[field] = values[field];
+  return {next, decisions};
+}
+
+export function planDiscovery(data: Review) {
+  const linked = new Set(data.links.map(l => l.resource_name));
+  const people = new Set(data.links.map(l => l.person_id));
+  const names = new Set(data.hub.people.map(p => p.name.trim().normalize("NFC").toLowerCase()));
+  const groups = compareContacts(data.contacts, data.hub.people);
+  const excluded = new Set(data.groups.filter(g => g.category === "검토 필요").flatMap(g => g.google.map(p => p.id)));
+  const candidates = [];
+  for (const group of groups) {
+    const contact = group.google[0];
+    if (!contact || excluded.has(contact.id) || linked.has(contact.id) || data.removed.has(contact.id)) continue;
+    if (group.category === "자동 연결 후보" && !people.has(group.hub[0].id)) {
+      candidates.push({contact, personId: group.hub[0].id, create:false});
+    } else if (group.category === "Google 전용" && contact.name.trim()) {
+      const name = contact.name.trim().normalize("NFC").toLowerCase();
+      if (names.has(name)) continue;
+      names.add(name);
+      candidates.push({contact, personId: randomUUID(), create:true});
+    }
   }
-  const view = await syncView(id);
-  if (!view.person || view.snapshot !== form.get("snapshot")) return "stale";
-  if (!view.writable) return "blocked";
-  const baseline: Baseline = {};
-  const values = contactBaseline(view.person);
-  const decisions = decideChanges(view.person, view.google, {});
-  for (const {field, decision} of decisions) if (decision === "unchanged") baseline[field] = values[field];
-  const status = decisions.some(d => d.decision === "review") ? "review" : "ok";
-  const result = await db()`update google_contact_links set auto_baseline=${JSON.stringify(baseline)}::text::jsonb,
-    auto_status=${status},auto_checked=now() where account_email=${account} and person_id=${id}
-    and resource_name=${view.contact.resourceName} and auto_baseline is null
-    and exists(select 1 from hub_state where revision=${view.revision})`;
-  return result.count ? "on" : "stale";
+  return candidates;
+}
+
+async function discover(data: Review) {
+  const candidates = planDiscovery(data);
+  const hub = new Map(data.hub.people.map(p => [p.id, p]));
+  const google = new Map(data.contacts.map(c => [c.resourceName, fromGoogle(c)]));
+  const updates: {person_id:string;resource_name:string;baseline:Baseline;status:string}[] = [];
+  const pending = [];
+  for (const link of data.links) {
+    const person = hub.get(link.person_id);
+    const contact = google.get(link.resource_name);
+    const base: Baseline = link.auto_baseline ?? {};
+    const {next, decisions} = person && contact ? agreed(person, contact, base) : {next:base, decisions:[]};
+    const status = !contact || !person ? "missing" : decisions.some(d => d.decision !== "unchanged") ? "review" : "ok";
+    if (decisions.some(d => d.decision === "toGoogle" || d.decision === "toHub")) pending.push(link.person_id);
+    updates.push({person_id:link.person_id, resource_name:link.resource_name, baseline:next, status});
+  }
+  const changed = await db().begin(async sql => {
+    const [active] = await sql`select singleton from google_contacts_connection where account_email=${data.row.account_email}
+      and encrypted_token=${data.row.encrypted_token} and not auto_paused for update`;
+    if (!active) return false;
+    const [state] = await sql`select revision::text from hub_state for update`;
+    if (state.revision !== data.hub.revision) return false;
+    if (candidates.length) await sql`update hub_state set revision=revision+1`;
+    for (const item of candidates) {
+      if (item.create) await insertPerson(sql, item.personId, item.contact);
+      await sql`insert into google_contact_links (account_email,resource_name,person_id,auto_baseline,auto_status,auto_checked)
+        values (${data.row.account_email},${item.contact.id},${item.personId},${JSON.stringify(contactBaseline(item.contact))}::text::jsonb,'ok',now())`;
+    }
+    if (updates.length) await sql`update google_contact_links l set auto_baseline=u.baseline, auto_status=u.status, auto_checked=now()
+      from jsonb_to_recordset(${JSON.stringify(updates)}::text::jsonb) as u(person_id text,resource_name text,baseline jsonb,status text)
+      where l.account_email=${data.row.account_email} and l.person_id=u.person_id and l.resource_name=u.resource_name`;
+    return candidates.some(c => c.create);
+  });
+  return {changed, pending};
 }
 
 async function reconcile(id: string, account: string) {
   let changed = false;
   for (let step = 0; step <= 6; step++) {
     const view = await syncView(id);
-    if (!view.person || !view.automatic || !view.writable) throw Error("unavailable");
-    const baseline: Baseline = view.automatic;
-    const values = contactBaseline(view.person);
-    const decisions = decideChanges(view.person, view.google, baseline);
-    const next: Baseline = {...baseline};
-    for (const {field, decision} of decisions) if (decision === "unchanged") next[field] = values[field];
+    if (!view.person || view.paused) return changed;
+    const baseline: Baseline = view.automatic ?? {};
+    const {next, decisions} = agreed(view.person, view.google, baseline);
     const pending = decisions.find(d => {
       const item = view.differences.find(x => x.field === d.field);
-      return d.decision === "toGoogle" ? item?.toGoogle : d.decision === "toHub" && item?.fromGoogle;
+      return d.decision === "toGoogle" ? view.writable && item?.toGoogle : d.decision === "toHub" && item?.fromGoogle;
     });
     if (pending && step < 6) {
       const result = await saveField(view, pending.field, pending.decision === "toHub" ? "hub" : "google", true);
@@ -60,17 +110,24 @@ async function reconcile(id: string, account: string) {
 }
 
 export async function runAutomatic(id?: string) {
-  const account = configuration()?.email;
-  if (!account) return {changed:false};
-  const links = await db()`select person_id from google_contact_links where account_email=${account}
-    and auto_baseline is not null and (${id ?? ""} = '' or person_id=${id ?? ""}) order by auto_checked nulls first`;
+  const config = configuration();
+  if (!config) return {changed:false};
+  const [row] = await db()`select encrypted_token from google_contacts_connection where account_email=${config.email} and not auto_paused`;
+  if (!row) return {changed:false};
   let changed = false;
-  for (const link of links) {
+  let pending = id ? [id] : [];
+  if (!id) {
+    const data = await review();
+    const result = await discover(data);
+    changed = result.changed;
+    pending = result.pending;
+  }
+  for (const personId of pending) {
     try {
-      if (await reconcile(link.person_id, account)) changed = true;
+      if (await reconcile(personId, config.email)) changed = true;
     } catch {
       await db()`update google_contact_links set auto_status='error',auto_checked=now()
-        where account_email=${account} and person_id=${link.person_id} and auto_baseline is not null`;
+        where account_email=${config.email} and person_id=${personId}`;
     }
   }
   return {changed};

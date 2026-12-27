@@ -17,7 +17,7 @@ export function Results({ groups, snapshot }: { groups: Comparison[]; snapshot: 
         {item} · {groups.filter(group => group.category === item).length}건
       </button>)}
     </div>
-    <p className="text-sm text-muted">같은 번호나 이메일을 공유하는 기록은 한 건으로 묶었습니다. 이름만 같은 경우는 별도 표시됩니다.</p>
+    <p className="text-sm text-muted">같은 번호나 이메일을 공유하는 기록은 한 건으로 묶었습니다. 이름만 같은 경우는 검토 대상으로 표시됩니다.</p>
     {!visible.length && <p>이 분류에 해당하는 기록이 없습니다.</p>}
     <form method="post" action="/api/google-contacts/links" key={category} className="space-y-3">
     <input type="hidden" name="snapshot" value={snapshot} />
@@ -51,6 +51,11 @@ export function Results({ groups, snapshot }: { groups: Comparison[]; snapshot: 
           </div>)}
         </div>)}
       </div>
+      {category === "검토 필요" && group.google.length === 1 && !group.hub.length && group.google[0].name.trim() && <button
+        name="import" value={group.google[0].id} className="secondary-button"
+        onClick={event => { if (!window.confirm("기존 인물과 다른 사람인지 확인했나요? 새 인물로 등록합니다.")) event.preventDefault(); }}>
+        새 인물로 가져오기
+      </button>}
       {category === "허브 전용" && <button name="send" value={group.hub[0].id} className="secondary-button"
         onClick={event => { if (!window.confirm(group.hub[0].name + " 님을 Google 연락처에 새로 등록할까요?")) event.preventDefault(); }}>
         Google에 보내기

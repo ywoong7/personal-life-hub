@@ -1,9 +1,12 @@
+import { db } from "@/lib/data/database";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { authenticated } from "@/lib/auth";
 import { configuration, connection, preview } from "@/lib/google-contacts";
 
 const messages: Record<string, string> = {
+  on: "자동 동기화를 재개했습니다.",
+  off: "자동 동기화를 일시중지했습니다.",
   account: "설정된 주계정으로 다시 연결해 주세요.",
   permission: "연락처 읽기 권한을 허용하고 다시 연결해 주세요.",
   upgraded: "Google 쓰기 권한을 승인했습니다.",
@@ -29,11 +32,13 @@ export default async function GoogleContacts({
     ? await preview(config, row.encrypted_token, typeof page === "string" ? page : "").catch(() => null)
     : null;
 
+  const [summary] = row ? await db()`select count(*) filter(where auto_status in ('review','missing','error'))::int as pending,
+    max(auto_checked) as checked from google_contact_links where account_email=${row.account_email}` : [];
   return (
     <section className="mx-auto max-w-3xl space-y-5 px-4 py-8">
       <Link href="/people" className="secondary-button">사람 관리로 돌아가기</Link>
       <h1 className="text-2xl font-bold">Google 연락처</h1>
-      <p className="text-sm text-muted">읽기 전용 미리보기입니다. 사람관리 기록은 그대로 유지됩니다.</p>
+      <p className="text-sm text-muted">앱을 열어 둔 동안 5분마다 확인합니다. Google 전용 연락처는 자동으로 가져옵니다.</p>
       {status && Object.hasOwn(messages, status) && <p role="status">{messages[status]}</p>}
       {!config ? <p>Google 연결을 위한 서버 설정이 필요합니다.</p> :
         row === null ? <p>연결 정보를 읽을 수 없습니다. DB 설정을 확인해 주세요.</p> :
@@ -44,6 +49,13 @@ export default async function GoogleContacts({
           </button>
         </form>}
       {row && !data && <p role="alert">연락처를 읽지 못했습니다. 계정 설정을 확인하고 권한이 만료됐다면 다시 연결해 주세요.</p>}
+      {row && <form method="post" action="/api/google-contacts/automatic" className="card-panel space-y-2 p-4">
+        <p>자동 동기화 {row.auto_paused ? "일시중지" : "사용 중"} · 검토 필요 {summary?.pending ?? 0}명</p>
+        {summary?.checked && <p className="text-sm text-muted">최근 확인 · {new Date(summary.checked).toLocaleString("ko-KR", {timeZone:"Asia/Seoul"})}</p>}
+        <button className="secondary-button" name="automatic" value={row.auto_paused ? "on" : "off"}>
+          {row.auto_paused ? "자동 동기화 재개" : "자동 동기화 일시중지"}
+        </button>
+      </form>}
       {data && <>
         <Link href="/people/google/compare" prefetch={false} className="primary-button">전체 연락처 비교</Link>
         <Link href="/people/google/sync" prefetch={false} className="secondary-button">연락처 동기화</Link>

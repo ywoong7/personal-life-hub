@@ -63,8 +63,8 @@ export async function readGoogle(url: string, accessToken: string) {
 }
 
 export async function connection() {
-  const [row] = await db()`select account_email, encrypted_token from google_contacts_connection where singleton`;
-  return row as { account_email: string; encrypted_token: string } | undefined;
+  const [row] = await db()`select account_email, encrypted_token, auto_paused from google_contacts_connection where singleton`;
+  return row as { account_email: string; encrypted_token: string; auto_paused: boolean } | undefined;
 }
 
 export async function connect(config: Config, code: string, upgrade = false) {

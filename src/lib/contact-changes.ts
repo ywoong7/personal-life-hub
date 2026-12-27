@@ -30,7 +30,7 @@ export function decideChanges(hub: ContactValues, google: ContactValues, previou
     const a = local[field], b = remote[field], initial = previous[field];
     let decision: Decision = "review";
     if (a === b) decision = "unchanged";
-    else if (initial !== undefined && a && b && a !== "[]" && b !== "[]") {
+    else if (initial !== undefined && (a === initial || b === initial) && (a === initial ? b : a) !== "" && (a === initial ? b : a) !== "[]") {
       const list = field === "phoneNumbers" || field === "emails";
       const removesValue = list && (JSON.parse(initial) as string[]).some(value =>
         !JSON.parse(a).includes(value) || !JSON.parse(b).includes(value));
