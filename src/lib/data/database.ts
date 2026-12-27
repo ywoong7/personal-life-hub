@@ -101,6 +101,7 @@ export async function writeHub(h: Hub) {
     const [row] =
       await sql`update hub_state set revision=revision+1 where revision=${h.revision} returning revision::text`;
     if (!row) return null;
+    // Bind serialized JSON as text so the driver does not JSON-encode it twice.
     const groupData = JSON.stringify(groups);
     const tagData = JSON.stringify(tags);
     const persons = JSON.stringify(
@@ -110,29 +111,29 @@ export async function writeHub(h: Hub) {
       })),
     );
     const places = JSON.stringify(h.restaurants);
-    await sql`insert into relation_groups select v->>'id',v->>'name',i from jsonb_array_elements(${groupData}::jsonb) with ordinality a(v,i)
+    await sql`insert into relation_groups select v->>'id',v->>'name',i from jsonb_array_elements(${groupData}::text::jsonb) with ordinality a(v,i)
       on conflict(id) do update set name=excluded.name,position=excluded.position`;
-    await sql`insert into tags(kind,name,group_id) select kind,name,parent from jsonb_to_recordset(${tagData}::jsonb) t(kind text,name text,parent text)
+    await sql`insert into tags(kind,name,group_id) select kind,name,parent from jsonb_to_recordset(${tagData}::text::jsonb) t(kind text,name text,parent text)
       on conflict(kind,name) do update set group_id=excluded.group_id`;
-    await sql`delete from tags t where not exists(select 1 from jsonb_to_recordset(${tagData}::jsonb) v(kind text,name text) where v.kind=t.kind and v.name=t.name)`;
-    await sql`delete from relation_groups where id not in (select v->>'id' from jsonb_array_elements(${groupData}::jsonb) v)`;
-    await sql`delete from people where id not in (select v->>'id' from jsonb_array_elements(${persons}::jsonb) v)`;
-    await sql`delete from restaurants where id not in (select v->>'id' from jsonb_array_elements(${places}::jsonb) v)`;
+    await sql`delete from tags t where not exists(select 1 from jsonb_to_recordset(${tagData}::text::jsonb) v(kind text,name text) where v.kind=t.kind and v.name=t.name)`;
+    await sql`delete from relation_groups where id not in (select v->>'id' from jsonb_array_elements(${groupData}::text::jsonb) v)`;
+    await sql`delete from people where id not in (select v->>'id' from jsonb_array_elements(${persons}::text::jsonb) v)`;
+    await sql`delete from restaurants where id not in (select v->>'id' from jsonb_array_elements(${places}::text::jsonb) v)`;
     await sql`insert into people select v->>'id',v->>'name',array(select jsonb_array_elements_text(v->'keys')),
       jsonb_build_object('contact',v->'contact','company',v->'company','jobTitle',v->'jobTitle','phoneNumbers',v->'phoneNumbers','emails',v->'emails'),
       nullif(v->'birthday','null'::jsonb),(v->>'lastMet')::date,v->'notes',(v->>'createdAt')::timestamptz,(v->>'updatedAt')::timestamptz
-      from jsonb_array_elements(${persons}::jsonb) v on conflict(id) do update set
+      from jsonb_array_elements(${persons}::text::jsonb) v on conflict(id) do update set
       name=excluded.name,phone_keys=excluded.phone_keys,profile=excluded.profile,birthday=excluded.birthday,last_met=excluded.last_met,notes=excluded.notes,created_at=excluded.created_at,updated_at=excluded.updated_at
       where people is distinct from excluded`;
     await sql`insert into restaurants select v->>'id',v->>'name',v->>'area',v->>'subLocation',(v->>'rating')::smallint,v->>'status',v->>'review',v->>'recommendedMenu',v->'details',v->>'roomAvailability',(v->>'createdAt')::timestamptz,(v->>'updatedAt')::timestamptz
-      from jsonb_array_elements(${places}::jsonb) v on conflict(id) do update set
+      from jsonb_array_elements(${places}::text::jsonb) v on conflict(id) do update set
       name=excluded.name,area=excluded.area,sub_location=excluded.sub_location,rating=excluded.rating,status=excluded.status,review=excluded.review,recommended_menu=excluded.recommended_menu,details=excluded.details,room_availability=excluded.room_availability,created_at=excluded.created_at,updated_at=excluded.updated_at
       where restaurants is distinct from excluded`;
     await sql`merge into person_tags x using (
-      select v->>'id' pid,t.id tid from jsonb_array_elements(${persons}::jsonb) v join tags t on t.kind in ('tags','sourceTags') and (v->t.kind) ? t.name
+      select v->>'id' pid,t.id tid from jsonb_array_elements(${persons}::text::jsonb) v join tags t on t.kind in ('tags','sourceTags') and (v->t.kind) ? t.name
     ) s on x.person_id=s.pid and x.tag_id=s.tid when not matched then insert values(s.pid,s.tid) when not matched by source then delete`;
     await sql`merge into restaurant_tags x using (
-      select v->>'id' rid,t.id tid from jsonb_array_elements(${places}::jsonb) v join tags t on
+      select v->>'id' rid,t.id tid from jsonb_array_elements(${places}::text::jsonb) v join tags t on
       (t.kind='categories' and v->>'cuisineCategory'=t.name) or (t.kind='cuisines' and v->>'cuisineCategory'<>t.name and (v->'cuisines') ? t.name)
     ) s on x.restaurant_id=s.rid and x.tag_id=s.tid when not matched then insert values(s.rid,s.tid) when not matched by source then delete`;
     return row.revision as string;
