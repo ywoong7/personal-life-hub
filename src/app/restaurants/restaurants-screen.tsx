@@ -10,7 +10,7 @@ import { ConfirmDelete } from "@/components/dialog";
 import { Stars } from "@/components/rating";
 import { RestaurantForm } from "./restaurant-form";
 import { RestaurantExtra } from "./restaurant-details";
-import { displayLocation, QUICK_AREAS, CUISINE_CATEGORIES, ROOM_OPTIONS, VISIT_OPTIONS, roomLabel, visitLabel, compareRestaurants, type RestaurantSort } from "@/lib/restaurants";
+import { displayLocation, ROOM_OPTIONS, VISIT_OPTIONS, roomLabel, visitLabel, compareRestaurants, type RestaurantSort } from "@/lib/restaurants";
 
 function VisitBadge({restaurant:r}:{restaurant:Restaurant}) {
   return <span className={`inline-flex shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${r.status==="visited"?"bg-brand-50 text-brand-700":r.status==="planned"?"bg-amber-50 text-amber-800":"bg-slate-100 text-slate-600"}`}>{visitLabel(r.status)}</span>;
@@ -59,9 +59,12 @@ function RestaurantTable({items,onEdit,onDelete}:{items:Restaurant[];onEdit:(r:R
   </div>;
 }
 
+import {food} from "@/lib/data";
+import {FoodManager} from "./food-manager";
 const VIEW_KEY="lifehub:v1:restaurant-view";
 export function RestaurantsScreen() {
   const { items, loaded, loadError, reload, save, remove } = useCollection(repositories.restaurants);
+  const {areas:QUICK_AREAS,categories:CUISINE_CATEGORIES}=food();
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("");
   const [area, setArea] = useState("");
@@ -78,7 +81,7 @@ export function RestaurantsScreen() {
   const [message, setMessage] = useState("");
   useEffect(()=>{try{if(window.localStorage.getItem(VIEW_KEY)==="table")setView("table");}catch{}},[]);
   function chooseView(value:"card"|"table") {setView(value);try{window.localStorage.setItem(VIEW_KEY,value);}catch{}}
-  const areas = useMemo(() => [...new Set([...QUICK_AREAS, ...items.map(r=>r.area).filter(Boolean)])], [items]);
+  const areas = useMemo(() => [...new Set([...QUICK_AREAS, ...items.map(r=>r.area).filter(Boolean)])], [items,QUICK_AREAS]);
   const subLocations = useMemo(() => [...new Set(items.filter(r=>!area || r.area===area).map(r=>r.subLocation).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"ko")), [items,area]);
   function chooseArea(value: string) { setArea(value); setSubLocation(""); }
   const visible = useMemo(() => {
@@ -100,6 +103,7 @@ export function RestaurantsScreen() {
   const filtered=!!(query||area||subLocation||status||rating||cuisine||room);
   return <section className="mx-auto max-w-[1440px] space-y-6 px-4 py-6 sm:px-7 sm:py-9 lg:space-y-8 lg:px-10 lg:py-11">
     <PageHeader title="식당 관리" description="좋았던 맛집과 가보고 싶은 곳을 모아보세요." action="식당 추가" onAdd={openAdd} disabled={!loaded || !!loadError}/>
+    {loaded&&!loadError&&<FoodManager reload={reload}/>}
     <StatTiles stats={[{label:"전체 식당",value:items.length,icon:Utensils},{label:"가본 곳",value:items.filter(r=>r.status==="visited").length,icon:CheckCircle2},{label:"갈 곳",value:items.filter(r=>r.status==="planned").length,icon:Bookmark}]}/>
     <div className="space-y-3">
       {loaded&&!loadError&&items.some(r=>r.details.sourceRowId)&&

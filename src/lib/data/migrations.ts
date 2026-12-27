@@ -33,9 +33,9 @@ export function migratePerson(value: unknown): Person {
 
 export function migrateRestaurant(value: unknown): Restaurant {
   const { location, ...old } = value as LegacyRestaurant;
-  const migrated = migrateLocation(location ?? "");
+  const migrated = migrateLocation(location ?? (!old.subLocation?old.area:"") ?? "");
   return {
-    ...old, area: old.area ?? migrated.area, subLocation: old.subLocation ?? migrated.subLocation,
+    ...old, area: !old.subLocation && !location && migrated.subLocation ? migrated.area : old.area ?? migrated.area, subLocation: old.subLocation || migrated.subLocation,
     cuisineCategory: isCuisineCategory(old.cuisineCategory) ? old.cuisineCategory : categorizeCuisine(old.cuisines ?? []),
     roomAvailability: old.roomAvailability === "yes" || old.roomAvailability === "no" ? old.roomAvailability : "unknown",
     details: { ...emptyRestaurantDetails(), ...old.details },

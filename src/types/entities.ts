@@ -55,7 +55,7 @@ export interface RestaurantLocation {
   subLocation: string;
 }
 
-export type CuisineCategory = "한식" | "일식" | "중식" | "양식" | "기타";
+export type CuisineCategory = string;
 export type RoomAvailability = "yes" | "no" | "unknown";
 export type VisitStatus = "visited" | "planned" | "unknown";
 

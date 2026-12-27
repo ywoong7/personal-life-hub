@@ -58,7 +58,7 @@ export function PersonForm({ person, people, catalog, onClose, onSave }: { perso
     try {
       await onSave({ name: name.trim(), tags: tagList, contact: contact.trim(), phoneNumbers: splitTags(phones), emails: splitTags(emails), company: company.trim(), jobTitle: jobTitle.trim(), sourceTags, birthday, lastMet: lastMet || null, notes }, person?.id);
       onClose();
-    } catch { setError("저장하지 못했습니다. 저장 공간을 확인한 후 다시 시도해 주세요."); setBusy(false); }
+    } catch { setError("저장하지 못했습니다. DB 연결을 확인한 후 다시 시도해 주세요."); setBusy(false); }
   }
 
   return <Modal title={person ? "사람 수정" : "새 사람 등록"} onClose={onClose} busy={busy}>

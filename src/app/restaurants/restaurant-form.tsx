@@ -1,16 +1,18 @@
 "use client";
 import { useState, type FormEvent } from "react";
+import {food} from "@/lib/data";
 import { Star } from "lucide-react";
 import type { Rating, Restaurant, RestaurantInput, CuisineCategory, RoomAvailability, RestaurantDetails } from "@/types/entities";
 import { Modal } from "@/components/dialog";
 import { FormFooter, splitTags } from "@/components/form-fields";
-import { CUISINE_CATEGORIES, QUICK_AREAS, ROOM_OPTIONS, VISIT_OPTIONS, emptyRestaurantDetails } from "@/lib/restaurants";
+import { ROOM_OPTIONS, VISIT_OPTIONS, emptyRestaurantDetails } from "@/lib/restaurants";
 
 export function RestaurantForm({ restaurant, onClose, onSave }: { restaurant: Restaurant | null; onClose: () => void; onSave: (input: RestaurantInput, id?: string) => Promise<void> }) {
+  const {categories:CUISINE_CATEGORIES,areas:QUICK_AREAS,cuisines:choices}=food();
   const [name, setName] = useState(restaurant?.name ?? "");
   const [area, setArea] = useState(restaurant?.area ?? "");
   const [subLocation, setSubLocation] = useState(restaurant?.subLocation ?? "");
-  const [cuisineCategory,setCuisineCategory]=useState<CuisineCategory>(restaurant?.cuisineCategory??"한식");
+  const [cuisineCategory,setCuisineCategory]=useState<CuisineCategory>(restaurant?.cuisineCategory??CUISINE_CATEGORIES[0]);
   const [cuisines, setCuisines] = useState(restaurant?.cuisines.filter(c=>c!==restaurant.cuisineCategory).join(", ") ?? "");
   const [roomAvailability,setRoomAvailability]=useState<RoomAvailability>(restaurant?.roomAvailability??"unknown");
   const [details,setDetails]=useState<RestaurantDetails>(restaurant?.details??emptyRestaurantDetails());
@@ -29,7 +31,7 @@ export function RestaurantForm({ restaurant, onClose, onSave }: { restaurant: Re
     if (!name.trim() || !area.trim() ) { setError("식당 이름과 지역을 입력해 주세요."); return; }
     setBusy(true); setError("");
     try { await onSave({ name: name.trim(), area: area.trim(), subLocation: subLocation.trim(), cuisineCategory, cuisines: tags, roomAvailability, status, rating: status === "visited" ? rating : null, review: review.trim(), recommendedMenu: recommendedMenu.trim(), details: {...details,tags:splitTags(detailTags)} }, restaurant?.id); onClose(); }
-    catch { setError("저장하지 못했습니다. 저장 공간을 확인한 후 다시 시도해 주세요."); setBusy(false); }
+    catch { setError("저장하지 못했습니다. DB 연결을 확인한 후 다시 시도해 주세요."); setBusy(false); }
   }
   return <Modal title={restaurant ? "식당 수정" : "새 식당 등록"} onClose={onClose} busy={busy}>
     <form className="space-y-4" onSubmit={submit}>
@@ -43,7 +45,7 @@ export function RestaurantForm({ restaurant, onClose, onSave }: { restaurant: Re
       <fieldset><legend className="label">음식 종류 *</legend>
         <div className="flex flex-wrap gap-2">{CUISINE_CATEGORIES.map(category=><label key={category} className={`flex min-h-11 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-sm font-semibold ${cuisineCategory===category?"border-brand-600 bg-brand-50 text-brand-700":"border-line text-muted"}`}><input type="radio" name="cuisine-category" className="accent-brand-700" checked={cuisineCategory===category} onChange={()=>setCuisineCategory(category)}/>{category}</label>)}</div>
       </fieldset>
-      <div><label className="label" htmlFor="restaurant-cuisine">음식 종류 태그 · 세부 (선택)</label><input id="restaurant-cuisine" maxLength={160} className="field" value={cuisines} onChange={e=>setCuisines(e.target.value)} placeholder="고기, 카페, 디저트 등"/></div>
+      <div><label className="label" htmlFor="restaurant-cuisine">음식 종류 태그 · 세부 (선택)</label><input id="restaurant-cuisine" maxLength={160} className="field" value={cuisines} onChange={e=>setCuisines(e.target.value)} placeholder="고기, 카페, 디저트 등"/><div className="mt-2 flex flex-wrap gap-2">{choices.map(t=><button type="button" key={t} className="tag" onClick={()=>setCuisines([...new Set([...splitTags(cuisines),t])].join(", "))}>{t}</button>)}</div></div>
       <fieldset><legend className="label">룸(별도 방) 구비 여부</legend><div className="grid grid-cols-3 gap-2">
         {ROOM_OPTIONS.map(option=><label key={option.value} className={`flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-xl border text-sm font-semibold ${roomAvailability===option.value?"border-brand-600 bg-brand-50 text-brand-700":"border-line text-muted"}`}><input type="radio" name="room-availability" className="accent-brand-700" value={option.value} checked={roomAvailability===option.value} onChange={()=>setRoomAvailability(option.value)}/>{option.label}</label>)}
       </div></fieldset>

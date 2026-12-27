@@ -32,7 +32,7 @@ export function ContactBackup({ items, disabled, onReload }: { items: Person[]; 
       const result=await importPeopleBackup(pending);
       setPending(null); await onReload();
       setMessage(`불러오기 완료: 신규 ${result.added}명, 병합 ${result.merged}명${result.conflicts ? `, 충돌 ${result.conflicts}건은 별도 기록으로 보존`:""}.`);
-    } catch {setMessage("저장에 실패했습니다. 저장 공간을 확인해 주세요.");}
+    } catch {setMessage("저장에 실패했습니다. DB 연결을 확인해 주세요.");}
     finally {setBusy(false);}
   }
   return <details className="card-panel px-4 py-3">

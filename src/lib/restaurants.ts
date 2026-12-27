@@ -1,6 +1,6 @@
 import type { CuisineCategory, Restaurant, RestaurantDetails, RestaurantLocation, RoomAvailability, VisitStatus } from "@/types/entities";
 
-export const QUICK_AREAS = ["대전청사", "천안", "대전"] as const;
+
 export const CUISINE_CATEGORIES = ["한식", "일식", "중식", "양식", "기타"] as const;
 export type RestaurantSort = "name" | "location" | "created" | "updated" | "rating";
 export const ROOM_OPTIONS = [
@@ -12,10 +12,10 @@ export const VISIT_OPTIONS = [
 export const roomLabel=(value:RoomAvailability)=>ROOM_OPTIONS.find(o=>o.value===value)?.label??"미확인";
 export const visitLabel=(value:VisitStatus)=>VISIT_OPTIONS.find(o=>o.value===value)?.label??"미확인";
 export function isCuisineCategory(value: unknown): value is CuisineCategory {
-  return CUISINE_CATEGORIES.includes(value as CuisineCategory);
+  return typeof value==="string" && !!value.trim();
 }
 export function categorizeCuisine(cuisines: string[]): CuisineCategory {
-  return cuisines.find(isCuisineCategory) ?? "기타";
+  return cuisines.find(v=>CUISINE_CATEGORIES.some(c=>c===v)) ?? "기타";
 }
 export function emptyRestaurantDetails(): RestaurantDetails {
   return {address:"",phone:"",priceInfo:"",recommendedBy:"",featureNotes:"",tags:[],mapLink:"",informationDate:"",businessVerification:"",sourceLabel:"",sourceRowId:""};

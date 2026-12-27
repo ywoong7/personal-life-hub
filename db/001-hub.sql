@@ -1,0 +1,16 @@
+BEGIN;
+create table relation_groups(id text primary key,name text unique not null,position int not null);
+create table tags(id bigint generated always as identity primary key,kind text not null check(kind in ('tags','sourceTags','areas','categories','cuisines')),name text not null check(trim(name)<>''),group_id text references relation_groups(id),unique(kind,name),check((kind='tags')=(group_id is not null)));
+create table people(id text primary key, name text not null, phone_keys text[] not null, profile jsonb not null, birthday jsonb, last_met date, notes jsonb not null check(jsonb_typeof(notes)='array'), created_at timestamptz not null,updated_at timestamptz not null);
+create index people_phone_idx on people using gin(phone_keys);
+create table person_tags(person_id text references people on delete cascade,tag_id bigint references tags on delete cascade,primary key(person_id,tag_id));
+create table restaurants(id text primary key,name text not null,area text not null,sub_location text not null default '',rating smallint check(rating between 1 and 5),status text not null check(status in ('visited','planned','unknown')),review text not null,recommended_menu text not null,details jsonb not null, room_availability text not null,created_at timestamptz not null,updated_at timestamptz not null);
+create table restaurant_tags(restaurant_id text references restaurants on delete cascade,tag_id bigint references tags on delete cascade,primary key(restaurant_id,tag_id));
+create table dining_visits(id uuid primary key default gen_random_uuid(),restaurant_id text references restaurants not null,visited_on date not null,notes text);
+create table visit_people(visit_id uuid references dining_visits on delete cascade,person_id text references people,primary key(visit_id,person_id));
+create table hub_state(singleton boolean primary key default true check(singleton),revision bigint not null default 0);
+insert into hub_state default values;
+insert into relation_groups values ('personal','개인 관계',1),('work','업무 관계',2),('other','기타 관계',3);
+insert into tags(kind,group_id,name) select 'tags',g,unnest(a) from (values ('personal',array['가족','친척','교회','중고등','대학','친구']),('work',array['회사','지재처','현직장','전직장','직장동료','해외파견','WIPO','유관기관','외부 전문가']),('other',array['취미·동호회','일반 지인','부동산'])) v(g,a);
+insert into tags(kind,name) select k,unnest(a) from (values ('sourceTags',array['기본','해외파견','기타']),('areas',array['대전청사','천안','대전']),('categories',array['한식','일식','중식','양식','기타']),('cuisines',array['국수','고기','해산물'])) v(k,a);
+COMMIT;

@@ -13,7 +13,7 @@ export function useCollection<T extends BaseEntity>(repository: Repository<T>) {
       setItems(result);
       setLoadError("");
     } catch {
-      setLoadError("기록을 불러오지 못했습니다. 브라우저 저장소를 확인한 후 다시 시도해 주세요.");
+      setLoadError("기록을 불러오지 못했습니다. DB 연결를 확인한 후 다시 시도해 주세요.");
     } finally {
       setLoaded(true);
     }

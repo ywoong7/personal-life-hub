@@ -11,12 +11,12 @@ function Brand() {
   </Link>;
 }
 export function AppShell({ children }: { children: React.ReactNode }) {
-  const pathname = usePathname();
+  const pathname = usePathname(); if(pathname==="/login")return <>{children}</>; const logout=<form action="/api/session" method="post"><button name="logout" className="min-h-10 text-xs font-bold text-brand-700">로그아웃</button></form>;
   return (
     <div className="min-h-screen">
       <header className="flex items-center justify-between border-b border-line bg-white px-5 py-3.5 md:hidden">
         <Brand />
-        <span className="flex items-center gap-1.5 text-xs font-medium text-muted"><HardDrive size={14} /> 로컬 저장</span>
+        <span className="flex items-center gap-1.5 text-xs font-medium text-muted"><HardDrive size={14} /> Neon DB</span>{logout}
       </header>
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-[228px] flex-col border-r border-line bg-white px-5 pb-5 pt-8 md:flex">
         <div className="px-2"><Brand /></div>
@@ -31,8 +31,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           })}
         </nav>
         <div className="mt-auto rounded-xl border border-line bg-canvas px-3.5 py-4">
-          <div className="flex items-center gap-2 text-sm font-semibold"><HardDrive size={16} className="text-brand-700"/> 로컬 저장</div>
-          <p className="mt-1.5 text-xs leading-relaxed text-muted">현재 브라우저에만 기록됩니다.</p>
+          <div className="flex items-center gap-2 text-sm font-semibold"><HardDrive size={16} className="text-brand-700"/> Neon DB</div>
+          <p className="mt-1.5 text-xs leading-relaxed text-muted">기기 간 공유 저장</p>{logout}
         </div>
       </aside>
       <main className="safe-content md:ml-[228px] md:pb-10">{children}</main>

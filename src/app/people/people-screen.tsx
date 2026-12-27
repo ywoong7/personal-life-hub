@@ -10,7 +10,7 @@ import { ConfirmDelete } from "@/components/dialog";
 import { RecordActions } from "@/components/record-actions";
 import { PersonForm } from "./person-form";
 import { collectPersonTags, matchesPersonTag, matchesRelationGroup, relationGroups, groupForTag, OTHER_GROUP, UNTAGGED, type TagChange } from "@/lib/person-tags";
-import { getPersonTagCatalog } from "@/lib/data/person-tags";
+import { catalog as getPersonTagCatalog } from "@/lib/data";
 import { TagManager } from "./tag-manager";
 import { displayBirthday } from "@/lib/birthdays";
 import { ContactBackup } from "./contact-backup";
@@ -46,7 +46,7 @@ export function PeopleScreen() {
   const { items, loaded, loadError, reload, save, remove } = useCollection(repositories.people);
   const [query, setQuery] = useState("");
   const [showTagManager, setShowTagManager] = useState(false);
-  const [catalog, setCatalog] = useState<PersonTagCatalog>(()=>collectPersonTags([]));
+  const [catalog, setCatalog] = useState<PersonTagCatalog>({tags:[],sourceTags:[],relationGroups:[]});
   const [tag, setTag] = useState("");
   const [groupId,setGroupId]=useState("");
   const [source, setSource] = useState("");

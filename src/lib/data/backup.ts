@@ -68,6 +68,7 @@ export function validateBackup(v: unknown): AnyBackup {
 export function parseBackup(text: string) {
   let value: unknown;
   try { value = JSON.parse(text.replace(/^\uFEFF/, "")); } catch { throw new Error("JSON 파일 형식이 잘못되었습니다."); }
+  if(object(value)&&Array.isArray(value.restaurants))value.restaurants=value.restaurants.map(r=>object(r)&&typeof r.location==="string"?migrateRestaurant(r):r);
   return validateBackup(value);
 }
 function readRecords<T>(storage: StorageAdapter, key: string, seed: () => T[], migrate: (value: unknown) => T): T[] {
@@ -78,11 +79,11 @@ function readRecords<T>(storage: StorageAdapter, key: string, seed: () => T[], m
   return value.map(migrate);
 }
 function readPeople(storage:StorageAdapter) {
-  const people=readRecords(storage,PEOPLE_KEY,mockPeople,migratePerson);
+  const people=readRecords(storage,PEOPLE_KEY,()=>[],migratePerson);
   const personTags=collectPersonTags(people,getPersonTagCatalog(storage));
   return {people,personTags};
 }
-function readRestaurants(storage:StorageAdapter) {return readRecords(storage,RESTAURANTS_KEY,mockRestaurants,migrateRestaurant);}
+function readRestaurants(storage:StorageAdapter) {return readRecords(storage,RESTAURANTS_KEY,()=>[],migrateRestaurant);}
 export function readBackup(storage: StorageAdapter = window.localStorage): BackupData {
   return validateBackup({format:"lifehub-backup",version:1,exportedAt:new Date().toISOString(),...readPeople(storage),restaurants:readRestaurants(storage)}) as BackupData;
 }
