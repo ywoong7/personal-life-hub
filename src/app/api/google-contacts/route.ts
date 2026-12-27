@@ -23,13 +23,15 @@ export async function POST(request: Request) {
       await disconnect(config);
       return finish(request, "removed");
     }
-    if (action !== "connect" || await connection()) return finish(request, "exists");
-    const state = randomBytes(32).toString("hex");
+    const upgrade = action === "upgrade";
+    const row = await connection();
+    if (upgrade ? row?.account_email !== config.email : action !== "connect" || row) return finish(request, "exists");
+    const state = (upgrade ? "write-" : "") + randomBytes(32).toString("hex");
     (await cookies()).set(stateCookie, await sessionState(state), {
       httpOnly: true, sameSite: "lax", secure: config.redirect_uri.startsWith("https:"),
       path: "/api/google-contacts", maxAge: 600,
     });
-    return Response.redirect(authorization(config, state), 303);
+    return Response.redirect(authorization(config, state, upgrade), 303);
   } catch {
     return finish(request, "failed");
   }
@@ -47,7 +49,7 @@ export async function GET(request: Request) {
   const code = params.get("code");
   if (!config || !code || params.has("error")) return finish(request, "cancelled");
   try {
-    return finish(request, await connect(config, code));
+    return finish(request, await connect(config, code, state.startsWith("write-")));
   } catch {
     return finish(request, "failed");
   }

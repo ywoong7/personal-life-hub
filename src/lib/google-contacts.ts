@@ -1,6 +1,7 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { db } from "./data/database";
 
+export const writeScope = "https://www.googleapis.com/auth/contacts";
 const scope = "https://www.googleapis.com/auth/contacts.readonly";
 export function configuration() {
   const client_id = process.env.GOOGLE_CLIENT_ID;
@@ -17,10 +18,10 @@ export function configuration() {
 }
 type Config = NonNullable<ReturnType<typeof configuration>>;
 
-export function authorization(config: Config, state: string) {
+export function authorization(config: Config, state: string, upgrade = false) {
   const params = new URLSearchParams({
     client_id: config.client_id, redirect_uri: config.redirect_uri,
-    response_type: "code", scope: "openid email " + scope,
+    response_type: "code", scope: "openid email " + (upgrade ? writeScope : scope),
     state, access_type: "offline", prompt: "consent select_account",
     login_hint: config.email,
   });
@@ -52,7 +53,7 @@ async function exchange(config: Config, params: Record<string, string>) {
   return response.json();
 }
 
-async function readGoogle(url: string, accessToken: string) {
+export async function readGoogle(url: string, accessToken: string) {
   const response = await fetch(url, {
     headers: { Authorization: "Bearer " + accessToken },
     cache: "no-store", signal: AbortSignal.timeout(10000),
@@ -66,12 +67,16 @@ export async function connection() {
   return row as { account_email: string; encrypted_token: string } | undefined;
 }
 
-export async function connect(config: Config, code: string) {
+export async function connect(config: Config, code: string, upgrade = false) {
   const token = await exchange(config, { code, grant_type: "authorization_code", redirect_uri: config.redirect_uri });
   const profile = await readGoogle("https://openidconnect.googleapis.com/v1/userinfo", token.access_token);
   if (!profile.email_verified || profile.email?.toLowerCase() !== config.email) return "account";
-  if (!token.refresh_token || !token.scope?.split(" ").includes(scope)) return "permission";
+  if (!token.refresh_token || !token.scope?.split(" ").includes(upgrade ? writeScope : scope)) return "permission";
   const encrypted = encrypt(config, token.refresh_token);
+  if (upgrade) {
+    const result = await db()`update google_contacts_connection set encrypted_token=${encrypted} where account_email=${config.email}`;
+    return result.count ? "upgraded" : "failed";
+  }
   const result = await db()`insert into google_contacts_connection (account_email, encrypted_token)
     values (${config.email}, ${encrypted}) on conflict (singleton) do nothing`;
   return result.count ? "connected" : "exists";
@@ -92,22 +97,23 @@ export async function disconnect(config: Config) {
 
 export type Contact = {
   resourceName: string;
+  metadata?: {sources?: {type:string;etag:string}[]};
   organizations?: {name?: string; title?: string; metadata?: {primary?: boolean}}[];
   birthdays?: {date?: {year?: number; month: number; day: number}; metadata?: {primary?: boolean}}[];
-  names?: {displayName: string; metadata?: {primary?: boolean}}[];
-  phoneNumbers?: {value: string}[];
-  emailAddresses?: {value: string}[];
+  names?: {displayName: string; familyName?:string; middleName?:string; honorificPrefix?:string; honorificSuffix?:string; metadata?: {primary?: boolean}}[];
+  phoneNumbers?: {value: string; type?:string}[];
+  emailAddresses?: {value: string; type?:string}[];
 };
 
-async function accessToken(config: Config, encrypted: string) {
+export async function accessToken(config: Config, encrypted: string) {
   const token = await exchange(config, {
     grant_type: "refresh_token", refresh_token: decrypt(config, encrypted),
   });
-  return token.access_token as string;
+  return token as {access_token:string;scope?:string};
 }
 
 export async function preview(config: Config, encrypted: string, page: string) {
-  const access = await accessToken(config, encrypted);
+  const {access_token: access} = await accessToken(config, encrypted);
   const params = new URLSearchParams({
     personFields: "names,phoneNumbers,emailAddresses",
     sources: "READ_SOURCE_TYPE_CONTACT", pageSize: "50",
@@ -118,7 +124,7 @@ export async function preview(config: Config, encrypted: string, page: string) {
 }
 
 export async function allContacts(config: Config, encrypted: string) {
-  const access = await accessToken(config, encrypted);
+  const {access_token: access} = await accessToken(config, encrypted);
   const params = new URLSearchParams({
     personFields: "names,phoneNumbers,emailAddresses,organizations,birthdays",
     sources: "READ_SOURCE_TYPE_CONTACT", pageSize: "1000",
