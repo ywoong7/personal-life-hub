@@ -18,10 +18,12 @@ const messages: Record<string, string> = {
 export default async function ComparePage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
   if (!(await authenticated())) redirect("/login");
   const { status } = await searchParams;
+  const batch = /^batch-(\d+)$/.exec(status ?? "");
   const data = await review().catch(() => null);
   return <section className="mx-auto max-w-4xl space-y-5 px-4 py-8">
     <Link href="/people/google" className="secondary-button">Google 연락처로 돌아가기</Link>
     <h1 className="text-2xl font-bold">전체 연락처 비교</h1>
+    {batch && <p role="status">자동 연결 후보 {batch[1]}건을 연결했습니다.</p>}
     {status && Object.hasOwn(messages, status) && <p role="status">{messages[status]}</p>}
     {status === "permission" && <form method="post" action="/api/google-contacts">
       <button name="action" value="upgrade" className="secondary-button">Google 쓰기 권한 승인</button>

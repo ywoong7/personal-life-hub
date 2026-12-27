@@ -28,6 +28,8 @@ export async function review() {
 export async function saveSelection(form: FormData) {
   const data = await review();
   if (form.get("snapshot") !== data.snapshot) return "stale";
+  const batch = form.get("batch");
+  if (batch !== null) return linkCandidates(data, batch);
   const send = form.get("send");
   if (typeof send === "string") return sendToGoogle(data, send);
   const imports = form.getAll("import");
@@ -66,6 +68,24 @@ export async function saveSelection(form: FormData) {
         values (${data.row.account_email},${contact.resourceName},${personId})`;
     }
     return linking ? "linked" : "imported";
+  });
+}
+
+async function linkCandidates(data: Awaited<ReturnType<typeof review>>, count: FormDataEntryValue) {
+  const pairs = data.groups.filter(group => group.category === "자동 연결 후보")
+    .map(group => ({ resource_name: group.google[0].id, person_id: group.hub[0].id }));
+  if (!pairs.length || String(pairs.length) !== count || pairs.some(pair => !pair.resource_name || !pair.person_id)) return "stale";
+  return db().begin(async sql => {
+    const [active] = await sql`select singleton from google_contacts_connection
+      where account_email=${data.row.account_email} and encrypted_token=${data.row.encrypted_token} for update`;
+    if (!active) return "stale";
+    const [revision] = await sql`update hub_state set revision=revision+1 where revision=${data.hub.revision} returning revision`;
+    if (!revision) return "stale";
+    const result = await sql`insert into google_contact_links (account_email,resource_name,person_id)
+      select ${data.row.account_email}, resource_name, person_id
+      from jsonb_to_recordset(${JSON.stringify(pairs)}::text::jsonb) as pair(resource_name text, person_id text)`;
+    if (result.count !== pairs.length) throw Error("Incomplete batch");
+    return "batch-" + result.count;
   });
 }
 

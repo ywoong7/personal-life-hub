@@ -21,6 +21,15 @@ export function Results({ groups, snapshot }: { groups: Comparison[]; snapshot: 
     {!visible.length && <p>이 분류에 해당하는 기록이 없습니다.</p>}
     <form method="post" action="/api/google-contacts/links" key={category} className="space-y-3">
     <input type="hidden" name="snapshot" value={snapshot} />
+    {category === "자동 연결 후보" && visible.length > 0 && <div className="space-y-2">
+      <button className="primary-button" name="batch" value={visible.length}
+        onClick={event => {
+          if (!window.confirm("자동 연결 후보 전체 " + visible.length + "건을 연결할까요? 아직 화면에 표시되지 않은 후보도 포함됩니다. 기존 연락처는 그대로 유지됩니다.")) event.preventDefault();
+        }}>
+        자동 연결 후보 전체 {visible.length}건 연결
+      </button>
+      <p className="text-sm text-muted">검토 필요 항목은 제외합니다. 자동 동기화는 인물별로 따로 설정합니다.</p>
+    </div>}
     {importing && visible.length > 0 && <button className="primary-button">선택한 연락처 가져오기</button>}
     {category === "허브 전용" && visible.length > 0 && <p className="text-sm text-muted">Google에 새 연락처를 만들고 연결합니다. 음력 생일과 개인 기록은 허브에만 보관합니다.</p>}
     {visible.slice(0, limit).map((group, index) => <article key={index} className="card-panel space-y-3 p-4">
