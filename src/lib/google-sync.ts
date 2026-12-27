@@ -65,7 +65,7 @@ export async function applySync(form: FormData) {
         and account_email=${row.account_email} and resource_name=${contact.resourceName}`;
       if (!linked) throw Error("link");
       if (field === "name") await sql`update people set name=${google.name},updated_at=now() where id=${id}`;
-      else if (field === "birthday") await sql`update people set birthday=${JSON.stringify(google.birthday)}::jsonb,updated_at=now() where id=${id}`;
+      else if (field === "birthday") await sql`update people set birthday=${JSON.stringify(google.birthday)}::text::jsonb,updated_at=now() where id=${id}`;
       else {
         const patch: Record<string, unknown> = { [field]: google[field] };
         if (field === "phoneNumbers") {
@@ -74,8 +74,8 @@ export async function applySync(form: FormData) {
             return [number, old ? person.phoneLabels?.[old] : undefined];
           }).filter(([,label]) => label));
           const keys = google.phoneNumbers.map(normalizePhone).filter(Boolean);
-          await sql`update people set phone_keys=${keys},profile=profile || ${JSON.stringify(patch)}::jsonb,updated_at=now() where id=${id}`;
-        } else await sql`update people set profile=profile || ${JSON.stringify(patch)}::jsonb,updated_at=now() where id=${id}`;
+          await sql`update people set phone_keys=${keys},profile=profile || ${JSON.stringify(patch)}::text::jsonb,updated_at=now() where id=${id}`;
+        } else await sql`update people set profile=profile || ${JSON.stringify(patch)}::text::jsonb,updated_at=now() where id=${id}`;
       }
       return "hub";
     });

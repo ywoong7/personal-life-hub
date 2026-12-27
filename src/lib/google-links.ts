@@ -60,7 +60,7 @@ export async function saveSelection(form: FormData) {
           jobTitle: person.jobTitle, contact: "", phoneLabels: {} };
         await sql`insert into people (id,name,phone_keys,profile,birthday,notes,created_at,updated_at)
           values (${personId},${person.name.trim()},${phoneNumbers.map(normalizePhone).filter(Boolean)},
-          ${JSON.stringify(profile)}::jsonb,nullif(${JSON.stringify(person.birthday)}::jsonb, 'null'::jsonb),'[]'::jsonb,now(),now())`;
+          ${JSON.stringify(profile)}::text::jsonb,nullif(${JSON.stringify(person.birthday)}::text::jsonb, 'null'::jsonb),'[]'::jsonb,now(),now())`;
       }
       await sql`insert into google_contact_links (account_email,resource_name,person_id)
         values (${data.row.account_email},${contact.resourceName},${personId})`;
