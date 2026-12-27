@@ -1,0 +1,18 @@
+# 저장 구조와 변경 시 주의점
+
+db/001-hub.sql은 빈 DB 초기화용이며 db/002-settings.sql은 태그 순서와 비밀번호 설정을 추가한다. 실제 읽기와 쓰기는 src/lib/data/database.ts에서 확인한다.
+
+| 테이블 | 내용 |
+| --- | --- |
+| people | id, 이름, 정규화된 phone_keys, profile, birthday, last_met, notes, 생성·수정 시각 |
+| relation_groups, tags | 관계 대분류와 태그 목록. tags는 관계, sourceTags는 출처, areas·categories·cuisines는 식당 분류 |
+| person_tags, restaurant_tags | 각 레코드와 태그 연결 |
+| restaurants | 위치, 평가, 방문 상태, 추천 메뉴, details 등 |
+| dining_visits, visit_people | 방문과 동행자용 스키마. 사용 범위는 저장 코드에서 확인 |
+| hub_state, hub_password | 전체 revision과 비밀번호 설정 |
+
+profile은 phoneNumbers, phoneLabels, emails, contact, company, jobTitle을 저장한다. writeHub가 JSON을 다시 구성하므로 필드 추가 시 읽기·쓰기·백업·복원을 함께 점검한다.
+
+**전체 저장 시 누락된 사람과 식당은 삭제된다.** writeHub는 트랜잭션에서 revision 일치 시에만 증가시키고 저장한다. 충돌 시 API는 409를 반환한다. 최신 데이터를 다시 읽고 변경을 재적용한다. 직접 SQL 수정도 같은 트랜잭션에서 revision을 올린다.
+
+운영 변경 전 백업과 복구 절차를 확인하고 격리된 DB에서 먼저 검증한다. 배포 및 기존 데이터 이전은 [NEON.md](../NEON.md)를 참고한다.

@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { CalendarDays, ContactRound, Tag, UsersRound, NotebookPen, Building2, Mail, Phone, Cake } from "lucide-react";
 import type { Person, PersonTagCatalog, PersonTagKind } from "@/types/entities";
@@ -103,6 +104,7 @@ export function PeopleScreen() {
   }
   return <section className="mx-auto max-w-[1440px] space-y-6 px-4 py-6 sm:px-7 sm:py-9 lg:space-y-8 lg:px-10 lg:py-11">
     <PageHeader title="사람 관리" description="소중한 사람과의 만남을 기록하세요." action="사람 추가" onAdd={openAdd} disabled={!loaded || !!loadError}/>
+    <Link href="/people/google" className="secondary-button">Google 연락처</Link>
     <StatTiles stats={[{ label: "등록 인원", value: items.length, icon: UsersRound }, { label: "최근 30일 만남", value: items.filter(person => person.lastMet && person.lastMet >= daysAgo(30) && person.lastMet <= localDate()).length, icon: CalendarDays }, { label: "그룹 태그", value: catalog.tags.length, icon: Tag }]}/>
     <div className="space-y-3">
       <div className="grid gap-2.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">

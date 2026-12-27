@@ -1,0 +1,16 @@
+# 기능별 코드 위치
+
+| 기능 | 먼저 볼 파일 |
+| --- | --- |
+| 사람 목록·검색·필터 | src/app/people/people-screen.tsx |
+| 사람 입력·수정 | src/app/people/person-form.tsx, src/types/entities.ts |
+| 전화번호·생일·중복 | src/lib/contacts.ts, src/lib/birthdays.ts, src/lib/contact-backup.ts |
+| 관계·출처 태그 | src/app/people/tag-manager.tsx, src/lib/person-tags.ts |
+| 연락처 백업 | src/app/people/contact-backup.tsx |
+| 식당 목록·상세·편집 | src/app/restaurants/의 restaurants-screen.tsx, restaurant-details.tsx, restaurant-form.tsx |
+| 식당 분류 | src/app/restaurants/food-manager.tsx |
+| 백업·복원 | src/app/backup/backup-screen.tsx, src/lib/data/backup.ts |
+| 로그인·설정 | src/app/login/page.tsx, src/app/settings/page.tsx, src/lib/auth.ts |
+| 공통 저장 | src/lib/data/index.ts → src/app/api/hub/route.ts → src/lib/data/database.ts |
+
+화면 수정은 해당 화면부터 읽고, 저장 형식이 바뀔 때만 [DB 문서](DATABASE.md)와 백업 코드를 함께 확인한다.
