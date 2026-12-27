@@ -5,6 +5,8 @@ import { review } from "@/lib/google-links";
 import { Results } from "./results";
 
 const messages: Record<string, string> = {
+  combined: "기존 인물과 연결된 Google 연락처에 번호와 이메일을 합쳤습니다. 추가 원본은 유지됩니다.",
+  conflict: "기존 연결의 전화번호나 이메일이 다릅니다. 먼저 연결 후 확인에서 정보 차이를 정리해 주세요.",
   sent: "Google에 새 연락처를 등록하고 연결했습니다.",
   permission: "Google 쓰기 권한을 먼저 승인해 주세요.",
   uncertain: "전송 결과를 확인하지 못했습니다. 다시 보내기 전에 Google 연락처에서 등록 여부를 확인해 주세요.",

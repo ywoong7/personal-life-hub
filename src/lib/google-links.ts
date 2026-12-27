@@ -1,3 +1,4 @@
+import { fingerprint, mergeAdditional } from "./google-additions";
 import { contactBaseline } from "./contact-changes";
 import { createHash, randomUUID } from "node:crypto";
 import { db, readHub } from "./data/database";
@@ -9,14 +10,16 @@ export async function review() {
   const config = configuration();
   const row = config && await connection();
   if (!config || !row || row.account_email !== config.email) throw Error("connection");
-  const [contacts, hub, links, removed] = await Promise.all([
+  const [contacts, hub, links, removed, additions] = await Promise.all([
     allContacts(config, row.encrypted_token), readHub(),
     db()`select resource_name, person_id, auto_baseline, auto_status from google_contact_links where account_email = ${config.email}`,
+    db()`select resource_name, fingerprint from google_contact_additions where account_email = ${config.email}`,
     db()`select resource_name from google_contact_removed where account_email = ${config.email}`,
   ]);
   const linkedGoogle = new Set(links.map(link => link.resource_name));
   const linkedHub = new Set(links.map(link => link.person_id));
-  const available = contacts.filter(c => !linkedGoogle.has(c.resourceName));
+  const handled = new Map(additions.map(a => [a.resource_name, a.fingerprint]));
+  const available = contacts.filter(c => !linkedGoogle.has(c.resourceName) && handled.get(c.resourceName) !== fingerprint(c));
   const people = hub.people.filter(p => !linkedHub.has(p.id));
   const groups = compareContacts(available, people);
   const names = new Set(hub.people.map(p => p.name.trim().normalize("NFC").toLowerCase()));
@@ -43,6 +46,13 @@ export async function review() {
 export async function saveSelection(form: FormData) {
   const data = await review();
   if (form.get("snapshot") !== data.snapshot) return "stale";
+  const extra = form.get("additional");
+  if (typeof extra === "string") {
+    const personId = form.get("hub");
+    const contact = data.byGoogle.get(extra);
+    if (!contact || typeof personId !== "string" || !data.links.some(l => l.person_id === personId)) return "invalid";
+    return mergeAdditional(personId, contact, data.hub.revision);
+  }
   const batch = form.get("batch");
   if (batch !== null) return linkCandidates(data, batch);
   const send = form.get("send");

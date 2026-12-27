@@ -51,14 +51,25 @@ function ReviewRow({group, people, snapshot}: {group:Comparison;people:Candidate
           aria-label="기존 인물 검색" value={query} onChange={e => {setQuery(e.target.value); setSelected("");}} />}
         {!matches.length && <p>일치하는 인물이 없습니다.</p>}
         {matches.slice(0, 10).map(p => <div key={p.id} className="flex items-start gap-2">
-          {record && <input type="radio" aria-label={p.name} disabled={p.linked} checked={selected === p.id} onChange={() => setSelected(p.id)} />}
-          <div><Details person={p} />{p.linked && <p className="text-sm text-muted">이미 다른 Google 연락처와 연결됨</p>}</div>
+          {record && <input type="radio" aria-label={p.name} checked={selected === p.id} onChange={() => setSelected(p.id)} />}
+          <div><Details person={p} />{p.linked && <p className="text-sm text-muted">이미 연결됨 · 추가 연락처 합치기 가능</p>}</div>
         </div>)}
         {matches.length > 10 && <p className="text-sm">검색어를 더 구체적으로 입력해 주세요.</p>}
       </div>
     </div>
     <form method="post" action={endpoint} className="flex flex-wrap gap-2">
       <input type="hidden" name="snapshot" value={snapshot} />
+      {record && target?.linked && <>
+        <input type="hidden" name="hub" value={target.id} />
+        <button className="primary-button" name="additional" value={record.id}
+          disabled={!record.phoneNumbers.length && !record.emails.length}
+          onClick={e => {
+            const current = [...target.phoneNumbers, ...target.emails].join(" · ");
+            const added = [...record.phoneNumbers, ...record.emails].join(" · ");
+            if (!confirm(target.name + " 님의 기존 연락처와 합칠까요?\n기존 · " + current + "\n추가 · " + added +
+              "\n허브와 연결된 Google 연락처에 번호와 이메일을 합칩니다. 추가 원본은 유지됩니다.")) e.preventDefault();
+          }}>기존 연락처에 합치기</button>
+      </>}
       {record && target && !target.linked && <>
         <input type="hidden" name="google" value={record.id} />
         <input type="hidden" name="hub" value={target.id} />

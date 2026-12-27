@@ -34,7 +34,7 @@ export function planDiscovery(data: Review) {
   const candidates = [];
   for (const group of groups) {
     const contact = group.google[0];
-    if (!contact || excluded.has(contact.id) || linked.has(contact.id) || data.removed.has(contact.id)) continue;
+    if (!contact || !data.byGoogle.has(contact.id) || excluded.has(contact.id) || linked.has(contact.id) || data.removed.has(contact.id)) continue;
     if (group.category === "자동 연결 후보" && !people.has(group.hub[0].id)) {
       candidates.push({contact, personId: group.hub[0].id, create:false});
     } else if (group.category === "Google 전용" && contact.name.trim()) {
