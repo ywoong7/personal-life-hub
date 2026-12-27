@@ -22,6 +22,7 @@ export function Results({ groups, snapshot }: { groups: Comparison[]; snapshot: 
     <form method="post" action="/api/google-contacts/links" key={category} className="space-y-3">
     <input type="hidden" name="snapshot" value={snapshot} />
     {importing && visible.length > 0 && <button className="primary-button">선택한 연락처 가져오기</button>}
+    {category === "허브 전용" && visible.length > 0 && <p className="text-sm text-muted">Google에 새 연락처를 만들고 연결합니다. 음력 생일과 개인 기록은 허브에만 보관합니다.</p>}
     {visible.slice(0, limit).map((group, index) => <article key={index} className="card-panel space-y-3 p-4">
       <p className="text-sm font-semibold">{group.reason}</p>
       <div className="grid gap-4 sm:grid-cols-2">
@@ -41,6 +42,10 @@ export function Results({ groups, snapshot }: { groups: Comparison[]; snapshot: 
           </div>)}
         </div>)}
       </div>
+      {category === "허브 전용" && <button name="send" value={group.hub[0].id} className="secondary-button"
+        onClick={event => { if (!window.confirm(group.hub[0].name + " 님을 Google 연락처에 새로 등록할까요?")) event.preventDefault(); }}>
+        Google에 보내기
+      </button>}
       {group.google.length > 0 && group.hub.length > 0 && <button type="submit" className="secondary-button" form={ "link-" + index }>연결 확정</button>}
     </article>)}
     </form>

@@ -3,6 +3,7 @@ import { saveSelection } from "@/lib/google-links";
 
 export async function POST(request: Request) {
   if (!sameOrigin(request) || !(await authenticated())) return new Response(null, { status: 403 });
-  const status = await saveSelection(await request.formData()).catch(() => "failed");
+  const form = await request.formData();
+  const status = await saveSelection(form).catch(error => error.message === "permission" ? "permission" : form.has("send") ? "uncertain" : "failed");
   return Response.redirect(new URL("/people/google/compare?status=" + status, request.url), 303);
 }

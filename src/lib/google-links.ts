@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { db, readHub } from "./data/database";
-import { allContacts, configuration, connection } from "./google-contacts";
+import { accessToken, allContacts, configuration, connection, writeScope } from "./google-contacts";
 import { compareContacts, fromGoogle } from "./compare-contacts";
 import { normalizePhone, uniquePhones } from "./contacts";
 
@@ -28,6 +28,8 @@ export async function review() {
 export async function saveSelection(form: FormData) {
   const data = await review();
   if (form.get("snapshot") !== data.snapshot) return "stale";
+  const send = form.get("send");
+  if (typeof send === "string") return sendToGoogle(data, send);
   const imports = form.getAll("import");
   const google = form.get("google");
   const hub = form.get("hub");
@@ -64,5 +66,46 @@ export async function saveSelection(form: FormData) {
         values (${data.row.account_email},${contact.resourceName},${personId})`;
     }
     return linking ? "linked" : "imported";
+  });
+}
+
+async function sendToGoogle(data: Awaited<ReturnType<typeof review>>, id: string) {
+  const candidate = data.groups.some(group => group.category === "허브 전용" && group.hub[0].id === id);
+  const person: import("@/types/entities").Person | undefined = data.hub.people.find(p => p.id === id);
+  if (!candidate || !person?.name.trim()) return "invalid";
+  const config = configuration();
+  if (!config || config.email !== data.row.account_email) return "stale";
+  const token = await accessToken(config, data.row.encrypted_token);
+  if (!token.scope?.split(" ").includes(writeScope)) return "permission";
+  const birthday = person.birthday;
+  const payload = {
+    names: [{ givenName: person.name.trim() }],
+    phoneNumbers: uniquePhones(person.phoneNumbers).map(value => ({ value })),
+    emailAddresses: person.emails.map(value => ({ value })),
+    organizations: person.company || person.jobTitle ? [{ name: person.company, title: person.jobTitle }] : undefined,
+    birthdays: birthday?.calendar === "solar" ? [{ date: {
+      year: birthday.year ?? undefined, month: birthday.month, day: birthday.day,
+    } }] : undefined,
+  };
+  return db().begin(async sql => {
+    const [active] = await sql`select singleton from google_contacts_connection
+      where account_email=${config.email} and encrypted_token=${data.row.encrypted_token} for update`;
+    if (!active) return "stale";
+    const [revision] = await sql`update hub_state set revision=revision+1 where revision=${data.hub.revision} returning revision`;
+    if (!revision) return "stale";
+    const [existing] = await sql`select person_id from google_contact_links where account_email=${config.email} and person_id=${id}`;
+    if (existing) return "stale";
+    const response = await fetch("https://people.googleapis.com/v1/people:createContact?personFields=names", {
+      method: "POST", cache: "no-store", signal: AbortSignal.timeout(10000),
+      headers: { Authorization: "Bearer " + token.access_token, "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (response.status === 403) throw Error("permission");
+    if (!response.ok) throw Error("create");
+    const { resourceName } = await response.json();
+    if (typeof resourceName !== "string" || !resourceName.startsWith("people/")) throw Error("resource");
+    await sql`insert into google_contact_links (account_email,resource_name,person_id)
+      values (${config.email},${resourceName},${id})`;
+    return "sent";
   });
 }

@@ -5,6 +5,9 @@ import { review } from "@/lib/google-links";
 import { Results } from "./results";
 
 const messages: Record<string, string> = {
+  sent: "Google에 새 연락처를 등록하고 연결했습니다.",
+  permission: "Google 쓰기 권한을 먼저 승인해 주세요.",
+  uncertain: "전송 결과를 확인하지 못했습니다. 다시 보내기 전에 Google 연락처에서 등록 여부를 확인해 주세요.",
   linked: "연결했습니다. 기존 인물 정보는 그대로 유지됩니다.",
   imported: "선택한 연락처를 가져와 연결했습니다.",
   stale: "기록이 변경되었습니다. 최신 목록에서 다시 선택해 주세요.",
@@ -20,6 +23,9 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
     <Link href="/people/google" className="secondary-button">Google 연락처로 돌아가기</Link>
     <h1 className="text-2xl font-bold">전체 연락처 비교</h1>
     {status && Object.hasOwn(messages, status) && <p role="status">{messages[status]}</p>}
+    {status === "permission" && <form method="post" action="/api/google-contacts">
+      <button name="action" value="upgrade" className="secondary-button">Google 쓰기 권한 승인</button>
+    </form>}
     {data ? <>
       <p>Google {data.contacts.length}명 · Life Hub {data.hub.people.length}명 · 연결 완료 {data.links.length}건</p>
       <Results key={data.snapshot} groups={data.groups} snapshot={data.snapshot} />
