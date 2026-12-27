@@ -5,7 +5,7 @@ import type { Person, PersonInput, PersonNote, PersonTagCatalog, Birthday, Birth
 import { Modal } from "@/components/dialog";
 import { FormFooter, splitTags } from "@/components/form-fields";
 import { displayDate, localDate } from "@/lib/dates";
-import { findPhoneMatches } from "@/lib/contacts";
+import { findPhoneMatches,uniquePhones,formatPhone } from "@/lib/contacts";
 import { isBirthday } from "@/lib/birthdays";
 import { UNTAGGED, relationGroups } from "@/lib/person-tags";
 import { useDictation } from "@/lib/use-dictation";
@@ -14,7 +14,13 @@ export function PersonForm({ person, people, catalog, onClose, onSave }: { perso
   const [name, setName] = useState(person?.name ?? "");
   const [tags, setTags] = useState(person?.tags.join(", ") ?? "");
   const [contact, setContact] = useState(person?.contact ?? "");
-  const [phones, setPhones] = useState(person?.phoneNumbers.join(", ") ?? "");
+
+ const [rows,setRows]=useState(()=> (person?.phoneNumbers.length?uniquePhones(person.phoneNumbers):[""]).map(number=>({number,label:person?.phoneLabels?.[number]??""})));
+ const phones=uniquePhones(rows.flatMap(r=>r.number.split(/[,，]/)));
+ const phoneLabels:Record<string,string>={};
+ for(const r of rows)if(r.label)for(const n of uniquePhones(r.number.split(/[,，]/)))phoneLabels[n]=r.label;
+ function updateRow(index:number,patch:Partial<typeof rows[number]>){setRows(prev=>prev.map((r,i)=>i===index?{...r,...patch}:r))}
+
   const [emails, setEmails] = useState(person?.emails.join(", ") ?? "");
   const [company, setCompany] = useState(person?.company ?? "");
   const [jobTitle, setJobTitle] = useState(person?.jobTitle ?? "");
@@ -31,7 +37,7 @@ export function PersonForm({ person, people, catalog, onClose, onSave }: { perso
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const dictation = useDictation(text => setDraft(current => [current.trimEnd(), text].filter(Boolean).join(" ").slice(0, 2000)));
-  const duplicates = findPhoneMatches(splitTags(phones), people, person?.id);
+  const duplicates = findPhoneMatches(phones, people, person?.id);
 
   function toggleTag(raw: string, tag: string) {
     const values = splitTags(raw);
@@ -56,7 +62,7 @@ export function PersonForm({ person, people, catalog, onClose, onSave }: { perso
       .map(note => ({...note, text: note.text.trim()})).sort((a,b) => b.date.localeCompare(a.date));
     setError(""); setBusy(true);
     try {
-      await onSave({ name: name.trim(), tags: tagList, contact: contact.trim(), phoneNumbers: splitTags(phones), emails: splitTags(emails), company: company.trim(), jobTitle: jobTitle.trim(), sourceTags, birthday, lastMet: lastMet || null, notes }, person?.id);
+      await onSave({ name: name.trim(), tags: tagList, contact: contact.trim(), phoneNumbers: phones,phoneLabels, emails: splitTags(emails), company: company.trim(), jobTitle: jobTitle.trim(), sourceTags, birthday, lastMet: lastMet || null, notes }, person?.id);
       onClose();
     } catch { setError("저장하지 못했습니다. DB 연결을 확인한 후 다시 시도해 주세요."); setBusy(false); }
   }
@@ -76,10 +82,15 @@ export function PersonForm({ person, people, catalog, onClose, onSave }: { perso
         <div className="mt-2 flex flex-wrap gap-1.5">{catalog.sourceTags.map(tag => <button key={tag} type="button" aria-pressed={splitTags(sources).includes(tag)} onClick={() => setSources(current => toggleTag(current, tag))} className={`min-h-10 rounded-lg px-3 text-xs font-semibold ${splitTags(sources).includes(tag) ? "bg-brand-100 text-brand-700" : "bg-canvas text-muted"}`}>{tag}</button>)}</div>
         <p className="mt-1.5 text-xs text-muted">여러 계정에 속하는 사람은 쉼표로 함께 등록하세요. 태그 없이 저장할 수도 있어요.</p>
       </div>
-      <div><label htmlFor="person-phone" className="label">전화번호</label><input id="person-phone" inputMode="tel" maxLength={300} className="field" value={phones} onChange={e => setPhones(e.target.value)} placeholder="010-1234-5678"/>
+      <div className="space-y-2"><label htmlFor="person-phone" className="label">전화번호</label>
+ {rows.map((row,i)=><div key={i} className="flex items-center gap-1.5">
+ <select className="field shrink-0 !w-24 !px-2" aria-label={"전화 유형 "+(i+1)} value={row.label} onChange={e=>updateRow(i,{label:e.target.value})}><option value="">유형</option>{["휴대전화","회사","집","해외","기타"].map(x=><option key={x}>{x}</option>)}</select>
+ <input id={i?"person-phone-"+i:"person-phone"} aria-label={"전화번호 "+(i+1)} type="tel" maxLength={300} className="field min-w-0 flex-1" value={row.number} onChange={e=>updateRow(i,{number:e.target.value})} onBlur={()=>updateRow(i,{number:formatPhone(row.number)})} placeholder="010-1234-5678"/>
+ <button className="icon-button h-10 w-9 shrink-0 text-lg" type="button" aria-label={"번호 삭제 "+(i+1)} onClick={()=>setRows(rows.length===1?[{number:"",label:""}]:rows.filter((_,j)=>i!==j))}>×</button></div>)}
+ <button type="button" className="secondary-button w-full" onClick={()=>setRows([...rows,{number:"",label:""}])}>＋ 전화번호 추가</button>
         {duplicates.length > 0 && <p role="status" className="mt-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-900">같은 전화번호가 등록된 사람: {duplicates.map(p => p.name).join(", ")}. 같은 사람인지 확인해 주세요. 자동 병합하지 않습니다.</p>}
       </div>
-      <div><label htmlFor="person-email" className="label">이메일</label><input id="person-email" inputMode="email" maxLength={300} className="field" value={emails} onChange={e => setEmails(e.target.value)} placeholder="name@example.com"/><p className="mt-1.5 text-xs text-muted">전화번호와 이메일이 여러 개라면 쉼표로 구분하세요.</p></div>
+      <div><label htmlFor="person-email" className="label">이메일</label><input id="person-email" inputMode="email" maxLength={300} className="field" value={emails} onChange={e => setEmails(e.target.value)} placeholder="name@example.com"/><p className="mt-1.5 text-xs text-muted">이메일이 여러 개라면 쉼표로 구분하세요.</p></div>
       <div className="grid grid-cols-2 gap-2.5">
         <div className="min-w-0"><label htmlFor="person-company" className="label">회사</label><input id="person-company" maxLength={160} className="field" value={company} onChange={e => setCompany(e.target.value)} placeholder="회사명"/></div>
         <div className="min-w-0"><label htmlFor="person-title" className="label">직함</label><input id="person-title" maxLength={160} className="field" value={jobTitle} onChange={e => setJobTitle(e.target.value)} placeholder="직책 · 직함"/></div>

@@ -132,7 +132,7 @@ export function RestaurantsScreen() {
         view==="table"?<RestaurantTable items={visible} onEdit={openEdit} onDelete={openDelete}/>:<div className="grid gap-4 sm:grid-cols-2 md:grid-cols-1 lg:grid-cols-2 xl:grid-cols-3">{visible.map(r=><RestaurantCard key={r.id} restaurant={r} onEdit={()=>openEdit(r)} onDelete={()=>openDelete(r)}/>)}</div>}
     </div>
 
-    {form&&<RestaurantForm restaurant={form.restaurant} onClose={()=>setForm(null)} onSave={async(input,id)=>{await save(input,id);reset();setMessage(id?"식당을 수정했습니다.":"식당을 추가했습니다.");}}/>}
+    {form&&<RestaurantForm places={items} restaurant={form.restaurant} onClose={()=>setForm(null)} onSave={async(input,id)=>{await save(input,id);reset();setMessage(id?"식당을 수정했습니다.":"식당을 추가했습니다.");}}/>}
     {deleting&&<ConfirmDelete name={deleting.name} onClose={()=>setDeleting(null)} onConfirm={()=>void confirmDelete()} busy={busy} error={deleteError}/>}
   </section>;
 }

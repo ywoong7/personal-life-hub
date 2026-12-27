@@ -5,7 +5,7 @@ import { validateBackup } from "./backup";
 import { relationGroups } from "../person-tags";
 
 let pool: ReturnType<typeof postgres> | undefined;
-function db() {
+export function db() {
   if (!process.env.DATABASE_URL) throw Error("DATABASE_URL");
   return (pool ??= postgres(process.env.DATABASE_URL, {
     prepare: false,
@@ -23,14 +23,14 @@ export async function readHub() {
       const [[state], groups, tags, people, restaurants] = await Promise.all([
         sql`select revision::text from hub_state`,
         sql`select id,name from relation_groups order by position`,
-        sql`select kind,name,group_id from tags order by id`,
+        sql`select kind,name,group_id from tags order by position,id`,
         sql`select p.id,p.name,profile,birthday,last_met::text as "lastMet",notes,created_at as "createdAt",updated_at as "updatedAt",
-        array(select name from person_tags x join tags t on t.id=x.tag_id where x.person_id=p.id and kind='tags' order by t.id) tags,
-        array(select name from person_tags x join tags t on t.id=x.tag_id where x.person_id=p.id and kind='sourceTags' order by t.id) as "sourceTags"
+        array(select name from person_tags x join tags t on t.id=x.tag_id where x.person_id=p.id and kind='tags' order by t.position,t.id) tags,
+        array(select name from person_tags x join tags t on t.id=x.tag_id where x.person_id=p.id and kind='sourceTags' order by t.position,t.id) as "sourceTags"
         from people p order by created_at desc`,
         sql`select r.id,r.name,area,sub_location as "subLocation",rating,status,review,recommended_menu as "recommendedMenu",
         details,room_availability as "roomAvailability",created_at as "createdAt",updated_at as "updatedAt",
-        array(select name from restaurant_tags x join tags t on t.id=x.tag_id where x.restaurant_id=r.id order by kind,t.id) cuisines
+        array(select name from restaurant_tags x join tags t on t.id=x.tag_id where x.restaurant_id=r.id order by kind,t.position,t.id) cuisines
         from restaurants r order by created_at desc`,
       ]);
       const names = (kind: string) =>
@@ -103,7 +103,7 @@ export async function writeHub(h: Hub) {
     if (!row) return null;
     // Bind serialized JSON as text so the driver does not JSON-encode it twice.
     const groupData = JSON.stringify(groups);
-    const tagData = JSON.stringify(tags);
+    const tagData = JSON.stringify(tags.map((tag,position)=>({...tag,position})));
     const persons = JSON.stringify(
       h.people.map((p) => ({
         ...p,
@@ -113,14 +113,14 @@ export async function writeHub(h: Hub) {
     const places = JSON.stringify(h.restaurants);
     await sql`insert into relation_groups select v->>'id',v->>'name',i from jsonb_array_elements(${groupData}::text::jsonb) with ordinality a(v,i)
       on conflict(id) do update set name=excluded.name,position=excluded.position`;
-    await sql`insert into tags(kind,name,group_id) select kind,name,parent from jsonb_to_recordset(${tagData}::text::jsonb) t(kind text,name text,parent text)
-      on conflict(kind,name) do update set group_id=excluded.group_id`;
+    await sql`insert into tags(kind,name,group_id,position) select kind,name,parent,position from jsonb_to_recordset(${tagData}::text::jsonb) t(kind text,name text,parent text,position integer)
+      on conflict(kind,name) do update set group_id=excluded.group_id,position=excluded.position`;
     await sql`delete from tags t where not exists(select 1 from jsonb_to_recordset(${tagData}::text::jsonb) v(kind text,name text) where v.kind=t.kind and v.name=t.name)`;
     await sql`delete from relation_groups where id not in (select v->>'id' from jsonb_array_elements(${groupData}::text::jsonb) v)`;
     await sql`delete from people where id not in (select v->>'id' from jsonb_array_elements(${persons}::text::jsonb) v)`;
     await sql`delete from restaurants where id not in (select v->>'id' from jsonb_array_elements(${places}::text::jsonb) v)`;
     await sql`insert into people select v->>'id',v->>'name',array(select jsonb_array_elements_text(v->'keys')),
-      jsonb_build_object('contact',v->'contact','company',v->'company','jobTitle',v->'jobTitle','phoneNumbers',v->'phoneNumbers','emails',v->'emails'),
+      jsonb_build_object('phoneLabels',coalesce(v->'phoneLabels','{}'::jsonb),'contact',v->'contact','company',v->'company','jobTitle',v->'jobTitle','phoneNumbers',v->'phoneNumbers','emails',v->'emails'),
       nullif(v->'birthday','null'::jsonb),(v->>'lastMet')::date,v->'notes',(v->>'createdAt')::timestamptz,(v->>'updatedAt')::timestamptz
       from jsonb_array_elements(${persons}::text::jsonb) v on conflict(id) do update set
       name=excluded.name,phone_keys=excluded.phone_keys,profile=excluded.profile,birthday=excluded.birthday,last_met=excluded.last_met,notes=excluded.notes,created_at=excluded.created_at,updated_at=excluded.updated_at

@@ -11,6 +11,7 @@ export const OTHER_GROUP = "other";
 export const UNTAGGED = "__lifehub_untagged__";
 type Tagged = Pick<Person, "tags" | "sourceTags">;
 export type TagChange =
+  | {action:"move";kind:PersonTagKind;groupId:string;name?:string;by:1|-1}
   | { action:"add"; kind:PersonTagKind; name:string; groupId?:string }
   | { action:"rename"; kind:PersonTagKind; name:string; nextName:string; groupId?:string }
   | { action:"delete"; kind:PersonTagKind; name:string }
@@ -92,6 +93,17 @@ export function planTagChange(people:Person[], catalog:PersonTagCatalog, change:
   const current=collectPersonTags(people,catalog);
   const groups=current.relationGroups.map(g=>({...g,tags:[...g.tags]}));
   const result=(nextPeople:Person[],nextCatalog:PersonTagCatalog,affected=0)=>({people:nextPeople,catalog:collectPersonTags(nextPeople,nextCatalog),affected});
+
+ if(change.action==="move"){
+  const move=<T,>(list:T[],i:number)=>{const to=i+change.by;if(i<0||to<0||to>=list.length)throw Error("이동할 수 없습니다.");list.splice(to,0,...list.splice(i,1));};
+  if(!change.name)move(groups,groups.findIndex(g=>g.id===change.groupId));
+  else{
+   const list=change.kind==="sourceTags"?current.sourceTags:groups.find(g=>g.id===change.groupId)?.tags;
+   if(!list)throw Error("분류가 없습니다.");
+   move(list,list.indexOf(change.name));
+  }
+  return result(people,{...current,relationGroups:groups});
+ }
   if(change.action==="addGroup"){
     const name=validateName(change.name);
     if(groups.some(g=>g.name===name))throw new Error("이미 등록된 대분류입니다.");
@@ -126,8 +138,9 @@ export function planTagChange(people:Person[], catalog:PersonTagCatalog, change:
     const old=groups.find(g=>g.tags.includes(name));
     const dest=change.action!=="delete"&&change.groupId?groups.find(g=>g.id===change.groupId):old??groups.find(g=>g.id===preferredGroup(next??name))??groups.find(g=>g.id===OTHER_GROUP);
     if(action!=="delete"&&!dest)throw new Error("대분류를 선택해 주세요.");
-    for(const g of groups)g.tags=g.tags.filter(t=>t!==name);
-    if(next&&dest)dest.tags.push(next);
+    if(old&&dest===old&&next)old.tags=old.tags.map(t=>t===name?next:t);
+    else {for(const g of groups)g.tags=g.tags.filter(t=>t!==name);
+    if(next&&dest)dest.tags.push(next);}
   }
   if(action==="add")return result(people,{...current,[kind]:[...names,next!],relationGroups:groups});
   let affected=0;

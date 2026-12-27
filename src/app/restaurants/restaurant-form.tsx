@@ -7,11 +7,12 @@ import { Modal } from "@/components/dialog";
 import { FormFooter, splitTags } from "@/components/form-fields";
 import { ROOM_OPTIONS, VISIT_OPTIONS, emptyRestaurantDetails } from "@/lib/restaurants";
 
-export function RestaurantForm({ restaurant, onClose, onSave }: { restaurant: Restaurant | null; onClose: () => void; onSave: (input: RestaurantInput, id?: string) => Promise<void> }) {
+export function RestaurantForm({ places,restaurant, onClose, onSave }: { places:Restaurant[];restaurant: Restaurant | null; onClose: () => void; onSave: (input: RestaurantInput, id?: string) => Promise<void> }) {
   const {categories:CUISINE_CATEGORIES,areas:QUICK_AREAS,cuisines:choices}=food();
   const [name, setName] = useState(restaurant?.name ?? "");
   const [area, setArea] = useState(restaurant?.area ?? "");
   const [subLocation, setSubLocation] = useState(restaurant?.subLocation ?? "");
+  const locations=[...new Set(places.filter(p=>p.area.trim()===area.trim()).map(p=>p.subLocation.trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"ko"));
   const [cuisineCategory,setCuisineCategory]=useState<CuisineCategory>(restaurant?.cuisineCategory??CUISINE_CATEGORIES[0]);
   const [cuisines, setCuisines] = useState(restaurant?.cuisines.filter(c=>c!==restaurant.cuisineCategory).join(", ") ?? "");
   const [roomAvailability,setRoomAvailability]=useState<RoomAvailability>(restaurant?.roomAvailability??"unknown");
@@ -38,10 +39,10 @@ export function RestaurantForm({ restaurant, onClose, onSave }: { restaurant: Re
       <div><label className="label" htmlFor="restaurant-name">식당 이름 *</label><input id="restaurant-name" autoFocus required maxLength={100} className="field" value={name} onChange={e => setName(e.target.value)} placeholder="식당 이름"/></div>
       <div className="space-y-2">
         <label className="label" htmlFor="restaurant-area">지역 (area) *</label>
-        <div className="flex flex-wrap gap-1.5">{QUICK_AREAS.map(value => <button key={value} type="button" aria-pressed={area === value} onClick={()=>setArea(value)} className={`min-h-10 rounded-lg px-3 text-xs font-semibold ${area === value ? "bg-brand-100 text-brand-700" : "bg-canvas text-muted"}`}>{value}</button>)}</div>
-        <input id="restaurant-area" required maxLength={180} className="field" value={area} onChange={e => setArea(e.target.value)} placeholder="예: 대전청사, 천안"/>
+        <div className="flex flex-wrap gap-1.5">{QUICK_AREAS.map(value => <button key={value} type="button" aria-pressed={area === value} onClick={()=>{if(area!==value&&!restaurant)setSubLocation("");setArea(value)}} className={`min-h-10 rounded-lg px-3 text-xs font-semibold ${area === value ? "bg-brand-100 text-brand-700" : "bg-canvas text-muted"}`}>{value}</button>)}</div>
+        <input id="restaurant-area" required maxLength={180} className="field" value={area} onChange={e => {setArea(e.target.value);if(!restaurant)setSubLocation("")}} placeholder="예: 대전청사, 천안"/>
       </div>
-      <div><label className="label" htmlFor="restaurant-subLocation">세부 위치 (subLocation) · 선택</label><input id="restaurant-subLocation" maxLength={180} className="field" value={subLocation} onChange={e => setSubLocation(e.target.value)} placeholder="예: 서현관, 불당동"/></div>
+      <div><label className="label" htmlFor="restaurant-subLocation">세부 위치 (subLocation) · 선택</label><input id="restaurant-subLocation" maxLength={180} className="field" value={subLocation} onChange={e => setSubLocation(e.target.value)} placeholder="예: 서현관, 불당동"/>{locations.length>0&&<div className="mt-2 flex flex-wrap gap-1.5">{locations.map(v=><button key={v} type="button" aria-pressed={v===subLocation} className="rounded-lg bg-canvas px-3 py-2 text-sm aria-pressed:bg-brand-700 aria-pressed:text-white" onClick={()=>setSubLocation(v)}>{v}</button>)}</div>}</div>
       <fieldset><legend className="label">음식 종류 *</legend>
         <div className="flex flex-wrap gap-2">{CUISINE_CATEGORIES.map(category=><label key={category} className={`flex min-h-11 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-sm font-semibold ${cuisineCategory===category?"border-brand-600 bg-brand-50 text-brand-700":"border-line text-muted"}`}><input type="radio" name="cuisine-category" className="accent-brand-700" checked={cuisineCategory===category} onChange={()=>setCuisineCategory(category)}/>{category}</label>)}</div>
       </fieldset>

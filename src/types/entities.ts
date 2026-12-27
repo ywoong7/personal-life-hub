@@ -33,6 +33,7 @@ export interface Person extends BaseEntity {
   /** Other contact information, including legacy SNS or unstructured values. */
   contact: string;
   phoneNumbers: string[];
+  phoneLabels?: Record<string,string>;
   emails: string[];
   company: string;
   jobTitle: string;

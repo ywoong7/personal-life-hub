@@ -1,3 +1,4 @@
+import {uniquePhones} from "../contacts";
 import type { Person, Restaurant } from "@/types/entities";
 import { planPeopleImport } from "@/lib/contact-backup";
 import {
@@ -48,6 +49,7 @@ async function edit<T>(fn: (draft: Hub) => T) {
   try {
     const draft = structuredClone(current);
     const result = fn(draft);
+    for(const p of draft.people)p.phoneNumbers=uniquePhones(p.phoneNumbers);
     for (const p of draft.people)
       p.tags = [...new Set(p.tags.map(normalizeRelationTag))];
     draft.personTags = collectPersonTags(draft.people, draft.personTags);
@@ -134,11 +136,17 @@ export function importPeopleBackup(incoming: Person[]) {
   return edit((h) => {
     const { items, added, merged, conflicts } = planPeopleImport(
       h.people,
-      incoming,
+      incoming.map(p=>({...p,phoneNumbers:uniquePhones(p.phoneNumbers)})),
     );
     h.people = items;
     return { added, merged, conflicts };
   });
+}
+
+export function moveFood(kind:keyof FoodCatalog,name:string,by:number){
+ return edit(h=>{const list=h[kind],i=list.indexOf(name);
+ if(i<0||!list[i+by])throw Error("이동할 수 없습니다.");
+ list.splice(i+by,0,...list.splice(i,1));});
 }
 export function changeFood(kind: keyof FoodCatalog, old: string, next: string) {
   return edit((h) => {

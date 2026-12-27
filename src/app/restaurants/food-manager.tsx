@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { changeFood, food } from "@/lib/data";
+import { changeFood, food, moveFood } from "@/lib/data";
 import type { FoodCatalog } from "@/lib/data/hub";
 const labels = {
   areas: "빠른 지역",
@@ -76,6 +76,33 @@ export function FoodManager({ reload }: { reload: () => Promise<void> }) {
             </button>
           ))}
         </div>
+        {old && (
+          <div className="flex flex-wrap items-center gap-2">
+            <strong>{old}</strong>
+            {[-1, 1].map((by) => (
+              <button
+                type="button"
+                className="secondary-button disabled:opacity-30"
+                disabled={!food()[kind][food()[kind].indexOf(old) + by]}
+                key={by}
+                onClick={async () => {
+                  setBusy(true);
+                  setError("");
+                  try {
+                    await moveFood(kind, old, by);
+                    await reload();
+                  } catch {
+                    setError("순서 저장 실패");
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                {by < 0 ? "← 앞으로" : "뒤로 →"}
+              </button>
+            ))}
+          </div>
+        )}
         <input
           aria-label="분류 이름"
           className="field"

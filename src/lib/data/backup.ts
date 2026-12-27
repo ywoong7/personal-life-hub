@@ -39,6 +39,7 @@ const base = (v: RecordObject) => nonempty(v.id) && nonempty(v.name) && dateTime
 
 function validPerson(v: unknown): v is Person {
   return object(v) && base(v) && stringFields(v, ["contact","company","jobTitle"]) &&
+    (v.phoneLabels===undefined||(object(v.phoneLabels)&&Object.values(v.phoneLabels).every(x=>typeof x==="string"))) &&
     [v.tags,v.sourceTags,v.phoneNumbers,v.emails].every(strings) &&
     (v.birthday === null || isBirthday(v.birthday)) && (v.lastMet === null || date(v.lastMet)) &&
     Array.isArray(v.notes) && v.notes.every(n => object(n) && nonempty(n.id) && date(n.date) && nonempty(n.text)) && uniqueIds(v.notes);

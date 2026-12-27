@@ -1,5 +1,5 @@
 import type { Person, Restaurant } from "@/types/entities";
-import { normalizePhone, uniqueStrings } from "@/lib/contacts";
+import { normalizePhone, uniqueStrings, uniquePhones } from "@/lib/contacts";
 import { migrateLocation, categorizeCuisine, emptyRestaurantDetails, isCuisineCategory } from "@/lib/restaurants";
 import { normalizeRelationTag } from "@/lib/person-tags";
 import { isBirthday } from "@/lib/birthdays";
@@ -21,7 +21,7 @@ export function migratePerson(value: unknown): Person {
   return {
     ...old,
     contact: contactIsPhone || contactIsEmail ? "" : original,
-    phoneNumbers: uniqueStrings([...(old.phoneNumbers ?? []), ...(contactIsPhone ? [original] : [])]),
+    phoneNumbers: uniquePhones([...(old.phoneNumbers ?? []), ...(contactIsPhone ? [original] : [])]),
     emails: uniqueStrings([...(old.emails ?? []), ...(contactIsEmail ? [original] : [])]),
     company: old.company ?? "", jobTitle: old.jobTitle ?? "",
     sourceTags: Array.isArray(old.sourceTags) ? uniqueStrings(old.sourceTags) : ["기본"],

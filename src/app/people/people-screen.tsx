@@ -28,7 +28,7 @@ function PersonCard({ person, catalog, onEdit, onDelete }: { person: Person; cat
       </div>
     </div>
     <div className="mt-5 space-y-3 text-sm">
-      {person.phoneNumbers.length>0&&<div className="flex items-start gap-2.5 text-muted"><Phone size={17} className="mt-0.5 shrink-0"/><span className="min-w-0 break-words">{person.phoneNumbers.join(", ")}</span></div>}
+      {person.phoneNumbers.length>0&&<div className="flex items-start gap-2.5 text-muted"><Phone size={17} className="mt-0.5 shrink-0"/><span className="min-w-0 break-words">{person.phoneNumbers.map(n=><span key={n} className="block py-0.5">{person.phoneLabels?.[n]&&<small className="mr-2">{person.phoneLabels[n]}</small>}{/^\+?[\d ().-]+$/.test(n)?<a className="hover:underline text-brand-700" href={"tel:"+n.replace(/[^+0-9]/g,"")}>{n}</a>:n}</span>)}</span></div>}
       {person.emails.length>0&&<div className="flex items-start gap-2.5 text-muted"><Mail size={17} className="mt-0.5 shrink-0"/><span className="min-w-0 break-words">{person.emails.join(", ")}</span></div>}
       {(person.company||person.jobTitle)&&<div className="flex items-start gap-2.5 text-muted"><Building2 size={17} className="mt-0.5 shrink-0"/><span className="min-w-0 break-words">{[person.company,person.jobTitle].filter(Boolean).join(" · ")}</span></div>}
       {(person.contact||(!person.phoneNumbers.length&&!person.emails.length))&&<div className="flex items-start gap-2.5 text-muted"><ContactRound size={17} className="mt-0.5 shrink-0"/><span className="min-w-0 break-words">{person.contact || "연락처 미등록"}</span></div>}
@@ -73,7 +73,7 @@ export function PeopleScreen() {
   const noSource = items.some(person=>!person.sourceTags.length);
   const visible = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase();
-    return items.filter(person => matchesRelationGroup(person,catalog,groupId) && matchesPersonTag(person,"tags",tag) && matchesPersonTag(person,"sourceTags",source) && [person.name, ...person.tags, ...person.sourceTags, person.contact, ...person.phoneNumbers, ...person.emails, person.company, person.jobTitle, person.birthday?displayBirthday(person.birthday):"", ...person.notes.map(n=>n.text)].join(" ").toLocaleLowerCase().includes(needle))
+    return items.filter(person => matchesRelationGroup(person,catalog,groupId) && matchesPersonTag(person,"tags",tag) && matchesPersonTag(person,"sourceTags",source) && [person.name,...person.phoneNumbers.map(n=>n.replace(/[^0-9]/g,"")), ...person.tags, ...person.sourceTags, person.contact, ...person.phoneNumbers, ...person.emails, person.company, person.jobTitle, person.birthday?displayBirthday(person.birthday):"", ...person.notes.map(n=>n.text)].join(" ").toLocaleLowerCase().includes(needle))
       .sort((a,b) => sort === "name" ? a.name.localeCompare(b.name,"ko") : sort === "updated" ? b.updatedAt.localeCompare(a.updatedAt) : (b.lastMet ?? "").localeCompare(a.lastMet ?? ""));
   }, [items, query, tag, source, sort, catalog, groupId]);
   function reset() { setQuery(""); setGroupId(""); setTag(""); setSource(""); setSort("recent"); }
@@ -117,7 +117,7 @@ export function PeopleScreen() {
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:flex"><select aria-label="그룹 태그 필터" className="filter-field min-w-0" value={tag} onChange={e => setTag(e.target.value)}>
           <option value="">소분류 태그</option>{(groupId===OTHER_GROUP||(!groupId&&(ungrouped||tag===UNTAGGED)))&&<option value={UNTAGGED}>미분류</option>}{tag && tag!==UNTAGGED && !tags.includes(tag) && <option value={tag}>{tag}</option>}{tags.map(t => <option key={t} value={t}>{t}</option>)}
         </select>
-        <select aria-label="출처 태그 필터" className="filter-field min-w-0" value={source} onChange={e=>setSource(e.target.value)}><option value="">모든 계정</option>{(noSource||source===UNTAGGED)&&<option value={UNTAGGED}>출처 미지정</option>}{source&&source!==UNTAGGED&&!sources.includes(source)&&<option>{source}</option>}{sources.map(value=><option key={value}>{value}</option>)}</select>
+        <select aria-label="출처 태그 필터" className="filter-field min-w-0" value={source} onChange={e=>setSource(e.target.value)}><option value="">모든 계정</option>{source&&source!==UNTAGGED&&!sources.includes(source)&&<option>{source}</option>}{sources.map(value=><option key={value}>{value}</option>)}{(noSource||source===UNTAGGED)&&<option value={UNTAGGED}>출처 미지정</option>}</select>
         <select aria-label="정렬" className="filter-field col-span-2 min-w-0 sm:col-span-1" value={sort} onChange={e => setSort(e.target.value)}><option value="recent">최근 만남순</option><option value="name">이름순</option><option value="updated">최근 수정순</option></select></div>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">

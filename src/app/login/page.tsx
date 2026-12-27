@@ -1,9 +1,9 @@
 export default async function Login({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string;changed?:string }>;
 }) {
-  const { error } = await searchParams;
+  const { error,changed } = await searchParams;
   return (
     <main className="grid min-h-dvh place-items-center bg-canvas p-5">
       <form
@@ -13,7 +13,7 @@ export default async function Login({
       >
         <h1 className="text-3xl font-bold tracking-tight text-brand-700">
           lifehub.
-        </h1>
+        </h1>{changed&&<p role="status" className="text-sm text-brand-700">비밀번호가 변경되었습니다. 새 비밀번호로 로그인하세요.</p>}
         <label className="block text-sm font-semibold">
           개인 라이프 허브 비밀번호
           <input

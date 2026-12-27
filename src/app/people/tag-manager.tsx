@@ -38,7 +38,7 @@ export function TagManager({ people, catalog, onChange, onFilter, onClose }: Tag
     setBusy(true); setMessage(""); setError("");
     try {
       const affected = await onChange(change);
-      if(change.action==="addGroup"){setGroupEdit(null);setGroupName("");setMessage("대분류를 추가했습니다.");}
+      if(change.action==="move")setMessage("순서를 저장했습니다.");else if(change.action==="addGroup"){setGroupEdit(null);setGroupName("");setMessage("대분류를 추가했습니다.");}
       else if(change.action==="renameGroup"){setGroupEdit(null);setMessage("대분류 이름을 변경했습니다.");}
       else if(change.action==="deleteGroup"){setGroupEdit(null);setGroupId(OTHER_GROUP);setMessage("대분류를 삭제하고 하위 태그를 기타 분류로 옮겼습니다.");}
       else if (change.action === "add") { setNewName(""); setMessage("태그를 추가했습니다."); }
@@ -56,6 +56,11 @@ export function TagManager({ people, catalog, onChange, onFilter, onClose }: Tag
   function editTag(action: Edit["action"], name: string) {
     setEdit({ action, name }); setRename(name); setMoveTo(active?.id??OTHER_GROUP); setMessage(""); setError("");
   }
+
+ function arrows(name?:string){
+ const index=name?names.indexOf(name):groups.indexOf(active);
+ return <span className="inline-flex gap-1">{([-1,1] as const).map(by=><button key={by} type="button" className="rounded-lg border border-line bg-white px-3 py-2 text-brand-700 disabled:opacity-30" disabled={busy||index+by<0||index+by>=(name?names:groups).length} aria-label={(name??active.name)+(by<0?" 위로":" 아래로")} onClick={()=>apply({action:"move",kind,by,name,groupId:active.id})}>{by<0?"↑":"↓"}</button>)}</span>
+ }
   return <Modal title="태그 관리" onClose={onClose} busy={busy}>
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-1 rounded-xl bg-canvas p-1" aria-label="태그 종류" role="group">
@@ -63,7 +68,7 @@ export function TagManager({ people, catalog, onChange, onFilter, onClose }: Tag
           <button type="button" key={tab.key} disabled={busy} aria-pressed={kind===tab.key} onClick={()=>selectKind(tab.key)} className={`min-h-10 rounded-lg px-2 text-sm font-semibold ${kind===tab.key?"bg-white text-brand-700 shadow-sm":"text-muted"}`}>{tab.name}</button>)}
       </div>
       {kind==="tags"&&<div className="space-y-2 rounded-xl border border-line bg-canvas p-3">
-        <label className="label" htmlFor="tag-group">대분류</label>
+        <div className="flex items-center justify-between"><label className="label" htmlFor="tag-group">대분류 · 순서</label>{arrows()}</div>
         <select id="tag-group" className="field" value={active?.id??""} disabled={busy} onChange={e=>{setGroupId(e.target.value);setEdit(null);setGroupEdit(null);}}>{groups.map(g=><option key={g.id} value={g.id}>{g.name} ({g.tags.length})</option>)}</select>
         <div className="flex flex-wrap gap-2">
           <button type="button" className="secondary-button min-h-9 px-2 py-1.5 text-xs" disabled={busy} onClick={()=>{setGroupEdit("add");setGroupName("");}}><Plus size={15}/>대분류 추가</button>
@@ -85,9 +90,9 @@ export function TagManager({ people, catalog, onChange, onFilter, onClose }: Tag
       <div className="divide-y divide-line rounded-xl border border-line">
         {names.length===0&&<p className="p-4 text-sm text-muted">아직 등록된 태그가 없습니다.</p>}
         {names.map(name=><div className="space-y-2 p-3" key={name}>
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             <div className="min-w-0 flex-1"><span className={`inline-block max-w-full break-all rounded-md px-2 py-1 text-sm font-semibold ${kind==="tags"?"bg-brand-50 text-brand-700":"bg-slate-100 text-slate-600"}`}>{name}</span></div>
-            <button type="button" disabled={busy} onClick={()=>onFilter(kind,name)} aria-label={`${name} 태그 사람 보기`} className="min-h-10 shrink-0 rounded-lg px-2 text-xs font-semibold text-brand-700 hover:bg-brand-50 tabular-nums">{count(name)}명</button>
+            {arrows(name)}<button type="button" disabled={busy} onClick={()=>onFilter(kind,name)} aria-label={`${name} 태그 사람 보기`} className="min-h-10 shrink-0 rounded-lg px-2 text-xs font-semibold text-brand-700 hover:bg-brand-50 tabular-nums">{count(name)}명</button>
             <button type="button" disabled={busy} aria-label={`${name} 태그 수정`} onClick={()=>editTag("rename",name)} className="icon-button h-10 w-10"><Pencil size={16}/></button>
             <button type="button" disabled={busy} aria-label={`${name} 태그 삭제`} onClick={()=>editTag("delete",name)} className="icon-button h-10 w-10 hover:bg-red-50 hover:text-red-700"><Trash2 size={16}/></button>
           </div>
