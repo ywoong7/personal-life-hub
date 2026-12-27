@@ -90,21 +90,46 @@ export async function disconnect(config: Config) {
   await db()`delete from google_contacts_connection where encrypted_token = ${row.encrypted_token}`;
 }
 
-type Contact = {
-  names?: {displayName: string}[];
+export type Contact = {
+  organizations?: {name?: string; title?: string; metadata?: {primary?: boolean}}[];
+  birthdays?: {date?: {year?: number; month: number; day: number}; metadata?: {primary?: boolean}}[];
+  names?: {displayName: string; metadata?: {primary?: boolean}}[];
   phoneNumbers?: {value: string}[];
   emailAddresses?: {value: string}[];
 };
 
-export async function preview(config: Config, encrypted: string, page: string) {
+async function accessToken(config: Config, encrypted: string) {
   const token = await exchange(config, {
     grant_type: "refresh_token", refresh_token: decrypt(config, encrypted),
   });
+  return token.access_token as string;
+}
+
+export async function preview(config: Config, encrypted: string, page: string) {
+  const access = await accessToken(config, encrypted);
   const params = new URLSearchParams({
     personFields: "names,phoneNumbers,emailAddresses",
     sources: "READ_SOURCE_TYPE_CONTACT", pageSize: "50",
   });
   if (page) params.set("pageToken", page);
-  const data = await readGoogle("https://people.googleapis.com/v1/people/me/connections?" + params, token.access_token);
+  const data = await readGoogle("https://people.googleapis.com/v1/people/me/connections?" + params, access);
   return { contacts: (data.connections ?? []) as Contact[], next: data.nextPageToken as string | undefined };
+}
+
+export async function allContacts(config: Config, encrypted: string) {
+  const access = await accessToken(config, encrypted);
+  const params = new URLSearchParams({
+    personFields: "names,phoneNumbers,emailAddresses,organizations,birthdays",
+    sources: "READ_SOURCE_TYPE_CONTACT", pageSize: "1000",
+  });
+  const contacts: Contact[] = [];
+  const seen = new Set<string>();
+  while (true) {
+    const data = await readGoogle("https://people.googleapis.com/v1/people/me/connections?" + params, access);
+    contacts.push(...(data.connections ?? []));
+    if (!data.nextPageToken) return contacts;
+    if (seen.has(data.nextPageToken)) throw Error("Repeated page token");
+    seen.add(data.nextPageToken);
+    params.set("pageToken", data.nextPageToken);
+  }
 }

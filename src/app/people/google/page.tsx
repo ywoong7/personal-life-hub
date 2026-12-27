@@ -44,6 +44,7 @@ export default async function GoogleContacts({
         </form>}
       {row && !data && <p role="alert">연락처를 읽지 못했습니다. 계정 설정을 확인하고 권한이 만료됐다면 다시 연결해 주세요.</p>}
       {data && <>
+        <Link href="/people/google/compare" prefetch={false} className="primary-button">전체 연락처 비교</Link>
         <h2 className="font-bold">현재 페이지 · {data.contacts.length}명</h2>
         <ul className="space-y-2">
           {data.contacts.map((person, index) => (
