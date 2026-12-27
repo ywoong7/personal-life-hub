@@ -1,3 +1,5 @@
+import { contactBaseline } from "./contact-changes";
+import { union, valueFor, type MergeItem } from "./contact-merge";
 import { createHash } from "node:crypto";
 import { db, readHub } from "./data/database";
 import { configuration, connection, accessToken, readGoogle, writeScope, type Contact } from "./google-contacts";
@@ -29,7 +31,8 @@ export async function syncView(id: string) {
   if (!source?.etag || contact.resourceName !== link.resource_name) throw Error("source");
   const google = fromGoogle(contact);
   const snapshot = createHash("sha256").update(JSON.stringify([id,hub.revision,contact.resourceName,source.etag])).digest("hex");
-  const differences = fields.flatMap(field => {
+  const localValues = contactBaseline(person), remoteValues = contactBaseline(google);
+  const differences = fields.flatMap((field):MergeItem[] => {
     const format = (record: typeof google) => {
       const value = record[field];
       if (Array.isArray(value)) return value.join(" · ");
@@ -37,12 +40,13 @@ export async function syncView(id: string) {
       return value ? displayBirthday(value) : "";
     };
     const left = format(google), right = format(person);
-    if (field === "phoneNumbers" && google.phoneNumbers.map(normalizePhone).join("|") === person.phoneNumbers.map(normalizePhone).join("|") && google.phoneNumbers.every(normalizePhone) && person.phoneNumbers.every(normalizePhone)) return [];
-    if (left === right) return [];
+    if (remoteValues[field] === localValues[field]) return [];
     const complex =
       ((field === "company" || field === "jobTitle") && (contact.organizations?.length ?? 0) > 1) ||
       (field === "birthday" && ((contact.birthdays?.length ?? 0) > 1 || person.birthday?.calendar === "lunar"));
-    return [{field,label:labels[field],left,right,fromGoogle:!!left && !complex,toGoogle:!!right && !complex && (field !== "name" || !contact.names?.some(n => n.familyName || n.middleName || n.honorificPrefix || n.honorificSuffix) && (contact.names?.length ?? 0) <= 1)}];
+    const combined = (field === "phoneNumbers" || field === "emails") && left && right
+      ? union(field,person[field],google[field]).join(" · ") : undefined;
+    return [{field,label:labels[field],left,right,combined,fromGoogle:!!left && !complex,toGoogle:!!right && !complex && (field !== "name" || !contact.names?.some(n => n.familyName || n.middleName || n.honorificPrefix || n.honorificSuffix) && (contact.names?.length ?? 0) <= 1)}];
   });
   return { people, person, paused:row.auto_paused, automatic:link.auto_baseline, checked:link.auto_checked, google, contact, source, snapshot, differences, row, revision:hub.revision, url, token,
     writable: token.scope?.split(" ").includes(writeScope) === true };
@@ -52,6 +56,7 @@ export async function applySync(form: FormData) {
   const id = String(form.get("id") ?? "");
   const view = await syncView(id);
   if (!view.person || view.snapshot !== form.get("snapshot")) return "stale";
+  if (form.get("merge") === "1") return mergeSelection(view,form);
   return saveField(view, form.get("field"), form.get("direction"));
 }
 
@@ -110,5 +115,84 @@ export async function saveField(view: Awaited<ReturnType<typeof syncView>>, key:
   });
   if (response.status === 400 && (await response.json()).error?.details?.some((d:{reason:string}) => d.reason === "failedPrecondition")) return "stale";
   return response.ok ? "google" : "failed";
+  });
+}
+
+async function mergeSelection(view: Awaited<ReturnType<typeof syncView>>, form:FormData) {
+  if (!view.person || !view.differences) return "stale";
+  const {person,google,contact,source,token,url,revision,row} = view;
+  const final = {...person};
+  const selected: Field[] = [];
+  for (const item of view.differences) {
+    const choice = form.get(item.field);
+    if (choice === "later") continue;
+    if (typeof choice !== "string" || valueFor(item,choice) === null) return "blocked";
+    if (choice === "union" && (item.field === "phoneNumbers" || item.field === "emails")) {
+      final[item.field] = union(item.field,person[item.field],google[item.field]);
+    } else if (choice === "google") {
+      Object.assign(final,{[item.field]:google[item.field]});
+    }
+    selected.push(item.field);
+  }
+  if (!selected.length) return "blocked";
+  const original = contactBaseline(person), remote = contactBaseline(google), merged = contactBaseline(final);
+  const toGoogle = selected.filter(field => merged[field] !== remote[field]);
+  const toHub = selected.filter(field => merged[field] !== original[field]);
+  if (toGoogle.length && !view.writable) return "blocked";
+  const payload: Record<string, unknown> = {};
+  for (const field of toGoogle) {
+    if (field === "name") payload.names = [{givenName:final.name}];
+    if (field === "phoneNumbers") payload.phoneNumbers = final.phoneNumbers.map(value => {
+      const key = normalizePhone(value);
+      const old = contact.phoneNumbers?.find(n => n.value === value || (key && normalizePhone(n.value) === key));
+      return {value, type:old?.type ?? person.phoneLabels?.[value]};
+    });
+    if (field === "emails") payload.emailAddresses = final.emails.map(value => ({
+      value, type:contact.emailAddresses?.find(e => e.value.toLowerCase() === value.toLowerCase())?.type,
+    }));
+    if (field === "company" || field === "jobTitle") payload.organizations = [{
+      ...contact.organizations?.[0], metadata:undefined,
+      name:toGoogle.includes("company") ? final.company : contact.organizations?.[0]?.name,
+      title:toGoogle.includes("jobTitle") ? final.jobTitle : contact.organizations?.[0]?.title,
+    }];
+    if (field === "birthday" && final.birthday) payload.birthdays = [{date:{
+      year:final.birthday.year ?? undefined,month:final.birthday.month,day:final.birthday.day,
+    }}];
+  }
+  return db().begin(async sql => {
+    const [state] = await sql`select revision::text from hub_state for update`;
+    if (state.revision !== revision) return "stale";
+    const [link] = await sql`select person_id from google_contact_links where account_email=${row.account_email}
+      and person_id=${person.id} and resource_name=${contact.resourceName} for update`;
+    if (!link) return "stale";
+    if (toGoogle.length) {
+      const response = await fetch(url + ":updateContact?updatePersonFields=" + Object.keys(payload).join(","), {
+        method:"PATCH", cache:"no-store", signal:AbortSignal.timeout(10000),
+        headers:{Authorization:"Bearer " + token.access_token,"Content-Type":"application/json"},
+        body:JSON.stringify({resourceName:contact.resourceName,metadata:{sources:[source]},...payload}),
+      });
+      if (!response.ok) return response.status === 400 ? "stale" : "failed";
+    }
+    if (toHub.length) {
+      const patch: Record<string,unknown> = {};
+      for (const field of toHub) if (field !== "name" && field !== "birthday") patch[field] = final[field];
+      if (toHub.includes("phoneNumbers")) {
+        patch.phoneLabels = Object.fromEntries(final.phoneNumbers.map(value => {
+          const key = normalizePhone(value);
+          const old = contact.phoneNumbers?.find(n => n.value === value || (key && normalizePhone(n.value) === key));
+          return [value, person.phoneLabels?.[value] ?? old?.type];
+        }).filter(([,label]) => label));
+      }
+      await sql`update people set name=${final.name},profile=profile || ${JSON.stringify(patch)}::text::jsonb,
+        phone_keys=${final.phoneNumbers.map(normalizePhone).filter(Boolean)},
+        birthday=nullif(${JSON.stringify(final.birthday)}::text::jsonb,'null'::jsonb),updated_at=now() where id=${person.id}`;
+      await sql`update hub_state set revision=revision+1`;
+    }
+    const baseline = {...view.automatic};
+    for (const field of selected) baseline[field] = merged[field];
+    await sql`update google_contact_links set auto_baseline=${JSON.stringify(baseline)}::text::jsonb,
+      auto_status=${selected.length === view.differences.length ? "ok" : "review"},auto_checked=now()
+      where account_email=${row.account_email} and person_id=${person.id}`;
+    return "merged";
   });
 }

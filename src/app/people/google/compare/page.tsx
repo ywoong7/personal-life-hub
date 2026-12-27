@@ -20,9 +20,13 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
   const { status } = await searchParams;
   const batch = /^batch-(\d+)$/.exec(status ?? "");
   const data = await review().catch(() => null);
+  const linked = new Set(data?.links.map(l => l.person_id));
+  const pending = data?.links.filter(l => ["review","missing","error"].includes(l.auto_status)).map(l => ({
+    id: l.person_id, name: data.hub.people.find(p => p.id === l.person_id)?.name ?? "이름 없음", status:l.auto_status,
+  })) ?? [];
   return <section className="mx-auto max-w-4xl space-y-5 px-4 py-8">
     <Link href="/people/google" className="secondary-button">Google 연락처로 돌아가기</Link>
-    <h1 className="text-2xl font-bold">전체 연락처 비교</h1>
+    <h1 className="text-2xl font-bold">연락처 정리 및 검토</h1>
     {batch && <p role="status">자동 연결 후보 {batch[1]}건을 연결했습니다.</p>}
     {status && Object.hasOwn(messages, status) && <p role="status">{messages[status]}</p>}
     {status === "permission" && <form method="post" action="/api/google-contacts">
@@ -30,7 +34,9 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
     </form>}
     {data ? <>
       <p>Google {data.contacts.length}명 · Life Hub {data.hub.people.length}명 · 연결 완료 {data.links.length}건</p>
-      <Results key={data.snapshot} groups={data.groups} snapshot={data.snapshot} />
+      <Results key={data.snapshot} groups={data.groups} snapshot={data.snapshot} pending={pending}
+        people={data.hub.people.map(({id,name,phoneNumbers,emails,company,jobTitle,birthday}) =>
+          ({id,name,phoneNumbers,emails,company,jobTitle,birthday,linked:linked.has(id)}))} />
     </> : <p role="alert">전체 연락처를 읽지 못했습니다. 연결 상태를 확인하고 다시 시도해 주세요.</p>}
   </section>;
 }

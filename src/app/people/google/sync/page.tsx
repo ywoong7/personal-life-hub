@@ -1,3 +1,4 @@
+import { MergePanel } from "./merge-panel";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { authenticated } from "@/lib/auth";
@@ -6,6 +7,7 @@ import { syncView } from "@/lib/google-sync";
 const messages: Record<string,string> = {
   on:"자동 동기화를 켰습니다. 기존 차이는 직접 확인해 주세요.",
   off:"자동 동기화를 껐습니다.",
+  merged: "선택한 항목을 반영했습니다. 남은 차이는 계속 검토할 수 있습니다.",
   hub:"Life Hub에 반영했습니다.", google:"Google 연락처에 반영했습니다.",
   stale:"기록이 바뀌었습니다. 최신 값을 확인해 주세요.",
   blocked:"권한 또는 항목을 확인해 주세요.",
@@ -17,7 +19,7 @@ export default async function SyncPage({searchParams}: {searchParams: Promise<{i
   const {id,status} = await searchParams;
   const data = await syncView(id ?? "").catch(() => null);
   return <section className="mx-auto max-w-3xl space-y-4 px-4 py-8">
-    <Link className="secondary-button" href="/people/google">Google 연락처로 돌아가기</Link>
+    <Link className="secondary-button" href="/people/google/compare">연락처 정리로 돌아가기</Link>
     <h1 className="text-2xl font-bold">연락처 동기화</h1>
     {status && Object.hasOwn(messages,status) && <p role="status">{messages[status]}</p>}
     {data?.people.some(p => p.status === "missing") && <p role="status">Google에서 사라진 연락처는 허브에 보관하고 검토 대기로 표시했습니다.</p>}
@@ -36,23 +38,8 @@ export default async function SyncPage({searchParams}: {searchParams: Promise<{i
       {!data.writable && <form method="post" action="/api/google-contacts">
         <button className="secondary-button" name="action" value="upgrade">Google 쓰기 권한 승인</button>
       </form>}
-      <p className="text-sm text-muted">선택한 항목 전체를 반영합니다. 전화번호와 이메일은 목록 전체가 교체됩니다.</p>
-      {!data.differences.length && <p>비교한 항목이 모두 일치합니다.</p>}
-      {data.differences.map(item => <form key={item.field} action="/api/google-contacts/sync" method="post" className="card-panel space-y-3 p-4">
-        <input type="hidden" name="id" value={data.person.id} />
-        <input type="hidden" name="snapshot" value={data.snapshot} />
-        <input type="hidden" name="field" value={item.field} />
-        <h2 className="font-bold">{item.label}</h2>
-        <div className="grid gap-3 break-words sm:grid-cols-2">
-          <p>Google · {item.left || "없음"}</p>
-          <p>Life Hub · {item.right || "없음"}</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {item.fromGoogle && <button name="direction" value="hub" className="secondary-button">Google → 허브</button>}
-          {item.toGoogle && data.writable && <button name="direction" value="google" className="secondary-button">허브 → Google</button>}
-          {!item.fromGoogle && !item.toGoogle && <p>원본에서 직접 확인해 주세요.</p>}
-        </div>
-      </form>)}
+      {data.differences.length ? <MergePanel key={data.snapshot} id={data.person.id} snapshot={data.snapshot} items={data.differences} />
+        : <p>비교한 항목이 모두 일치합니다.</p>}
     </>}
   </section>;
 }

@@ -1,3 +1,4 @@
+import { contactBaseline } from "./contact-changes";
 import { createHash, randomUUID } from "node:crypto";
 import { db, readHub } from "./data/database";
 import { accessToken, allContacts, configuration, connection, writeScope } from "./google-contacts";
@@ -53,8 +54,8 @@ export async function saveSelection(form: FormData) {
   if (linking ? imports.length > 0 : !imports.length || google !== null || hub !== null) return "invalid";
   const selected = linking ? [google] : imports;
   if (new Set(selected).size !== selected.length) return "invalid";
-  const candidates = new Set(data.groups.filter(g => g.category === "Google 전용" || (g.category === "검토 필요" && g.google.length === 1 && !g.hub.length)).map(g => g.google[0].id));
-  if (linking && !data.groups.some(g => g.google.some(p => p.id === google) && g.hub.some(p => p.id === hub))) return "invalid";
+  const candidates = new Set(data.groups.filter(g => g.category === "Google 전용" || g.category === "검토 필요").flatMap(g => g.google.map(p => p.id)));
+  if (linking && (!data.byGoogle.has(google) || !data.hub.people.some(p => p.id === hub) || data.links.some(l => l.person_id === hub))) return "invalid";
   const records: { contact: import("./google-contacts").Contact; personId: string }[] = [];
   for (const id of selected) {
     if (typeof id !== "string" || !id || (!linking && !candidates.has(id))) return "invalid";
@@ -73,8 +74,12 @@ export async function saveSelection(form: FormData) {
         const person = fromGoogle(contact);
         await insertPerson(sql, personId, person);
       }
-      await sql`insert into google_contact_links (account_email,resource_name,person_id)
-        values (${data.row.account_email},${contact.resourceName},${personId})`;
+      const remote = contactBaseline(fromGoogle(contact));
+      const local = linking ? contactBaseline(data.hub.people.find(p => p.id === personId)!) : remote;
+      const baseline = Object.fromEntries(Object.entries(remote).filter(([key,value]) => local[key as keyof typeof local] === value));
+      const status = Object.keys(baseline).length === Object.keys(remote).length ? "ok" : "review";
+      await sql`insert into google_contact_links (account_email,resource_name,person_id,auto_baseline,auto_status,auto_checked)
+        values (${data.row.account_email},${contact.resourceName},${personId},${JSON.stringify(baseline)}::text::jsonb,${status},now())`;
     }
     return linking ? "linked" : "imported";
   });

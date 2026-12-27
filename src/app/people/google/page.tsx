@@ -50,14 +50,14 @@ export default async function GoogleContacts({
         </form>}
       {row && !data && <p role="alert">연락처를 읽지 못했습니다. 계정 설정을 확인하고 권한이 만료됐다면 다시 연결해 주세요.</p>}
       {row && <form method="post" action="/api/google-contacts/automatic" className="card-panel space-y-2 p-4">
-        <p>자동 동기화 {row.auto_paused ? "일시중지" : "사용 중"} · 검토 필요 {summary?.pending ?? 0}명</p>
+        <p>자동 동기화 {row.auto_paused ? "일시중지" : "사용 중"} · 연결 후 검토 {summary?.pending ?? 0}명</p>
         {summary?.checked && <p className="text-sm text-muted">최근 확인 · {new Date(summary.checked).toLocaleString("ko-KR", {timeZone:"Asia/Seoul"})}</p>}
         <button className="secondary-button" name="automatic" value={row.auto_paused ? "on" : "off"}>
           {row.auto_paused ? "자동 동기화 재개" : "자동 동기화 일시중지"}
         </button>
       </form>}
       {data && <>
-        <Link href="/people/google/compare" prefetch={false} className="primary-button">전체 연락처 비교</Link>
+        <Link href="/people/google/compare" prefetch={false} className="primary-button">연락처 정리 및 검토</Link>
         <Link href="/people/google/sync" prefetch={false} className="secondary-button">연락처 동기화</Link>
         <h2 className="font-bold">현재 페이지 · {data.contacts.length}명</h2>
         <ul className="space-y-2">
