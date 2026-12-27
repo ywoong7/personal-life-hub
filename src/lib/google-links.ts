@@ -10,7 +10,7 @@ export async function review() {
   const config = configuration();
   const row = config && await connection();
   if (!config || !row || row.account_email !== config.email) throw Error("connection");
-  const [contacts, hub, links, removed, additions] = await Promise.all([
+  const [contacts, hub, links, additions, removed] = await Promise.all([
     allContacts(config, row.encrypted_token), readHub(),
     db()`select resource_name, person_id, auto_baseline, auto_status from google_contact_links where account_email = ${config.email}`,
     db()`select resource_name, fingerprint from google_contact_additions where account_email = ${config.email}`,
