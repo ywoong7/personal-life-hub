@@ -91,6 +91,7 @@ export async function disconnect(config: Config) {
 }
 
 export type Contact = {
+  resourceName: string;
   organizations?: {name?: string; title?: string; metadata?: {primary?: boolean}}[];
   birthdays?: {date?: {year?: number; month: number; day: number}; metadata?: {primary?: boolean}}[];
   names?: {displayName: string; metadata?: {primary?: boolean}}[];

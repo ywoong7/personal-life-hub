@@ -5,7 +5,7 @@ import type { Contact } from "./google-contacts";
 
 export const categories = ["자동 연결 후보", "검토 필요", "Google 전용", "허브 전용"] as const;
 type Category = typeof categories[number];
-type RecordView = Pick<Person, "name" | "phoneNumbers" | "emails" | "company" | "jobTitle" | "birthday">;
+type RecordView = Pick<Person, "id" | "name" | "phoneNumbers" | "emails" | "company" | "jobTitle" | "birthday">;
 export type Comparison = {
   category: Category;
   reason: string;
@@ -13,11 +13,12 @@ export type Comparison = {
   hub: RecordView[];
 };
 
-function fromGoogle(contact: Contact): RecordView {
+export function fromGoogle(contact: Contact): RecordView {
   const job = contact.organizations?.find(item => item.metadata?.primary) ?? contact.organizations?.[0];
   const date = contact.birthdays?.find(item => item.metadata?.primary)?.date ?? contact.birthdays?.[0]?.date;
   const birthday = date && { ...date, year: date.year || null, calendar: "solar", leapMonth: false };
   return {
+    id: contact.resourceName,
     name: contact.names?.find(n => n.metadata?.primary)?.displayName ?? contact.names?.[0]?.displayName ?? "",
     phoneNumbers: contact.phoneNumbers?.map(p => p.value).filter(Boolean) ?? [],
     emails: contact.emailAddresses?.map(e => e.value).filter(Boolean) ?? [],
@@ -46,8 +47,8 @@ function reason(a: RecordView, b: RecordView) {
 
 export function compareContacts(contacts: Contact[], people: Person[]): Comparison[] {
   const google = contacts.map(fromGoogle);
-  const hub = people.map(({ name, phoneNumbers, emails, company, jobTitle, birthday }) =>
-    ({ name, phoneNumbers, emails, company, jobTitle, birthday }));
+  const hub = people.map(({ id, name, phoneNumbers, emails, company, jobTitle, birthday }) =>
+    ({ id, name, phoneNumbers, emails, company, jobTitle, birthday }));
   const records = [...google, ...hub];
   const keys = records.map(person => [
     ...phones(person).map(p => "phone:" + p),
