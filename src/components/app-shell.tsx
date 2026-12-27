@@ -1,4 +1,5 @@
 "use client";
+import { ContactTimer } from "./contact-timer";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Leaf, HardDrive } from "lucide-react";
@@ -14,6 +15,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname(); if(pathname==="/login")return <>{children}</>; const logout=<form action="/api/session" method="post"><button name="logout" className="min-h-10 text-xs font-bold text-brand-700">로그아웃</button></form>;
   return (
     <div className="min-h-screen">
+      <ContactTimer />
       <header className="flex items-center justify-between border-b border-line bg-white px-5 py-3.5 md:hidden">
         <Brand />
         <span className="flex items-center gap-1.5 text-xs font-medium text-muted"><HardDrive size={14} /> Neon DB</span>{logout}

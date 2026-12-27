@@ -108,6 +108,9 @@ function repository<T extends Person | Restaurant>(
           ...input,
           updatedAt: new Date().toISOString(),
         });
+      }).then(item => {
+        if ("phoneNumbers" in item) window.dispatchEvent(new CustomEvent("hub-person-saved", { detail: id }));
+        return item;
       });
     },
     remove(id) {

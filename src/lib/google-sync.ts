@@ -15,9 +15,9 @@ export async function syncView(id: string) {
   const row = config && await connection();
   if (!config || !row || row.account_email !== config.email) throw Error("account");
   const [links, hub] = await Promise.all([
-    db()`select person_id,resource_name from google_contact_links where account_email=${config.email}`, readHub()
+    db()`select person_id,resource_name,auto_baseline,auto_status,auto_checked from google_contact_links where account_email=${config.email}`, readHub()
   ]);
-  const people = hub.people.filter(p => links.some(l => l.person_id === p.id)).map(p => ({id:p.id,name:p.name}));
+  const people = hub.people.filter(p => links.some(l => l.person_id === p.id)).map(p => ({id:p.id,name:p.name, status:links.find(l => l.person_id === p.id)?.auto_status}));
   const person: import("@/types/entities").Person | undefined = hub.people.find(p => p.id === id);
   const link = links.find(l => l.person_id === id);
   if (!person || !link) return { people };
@@ -44,7 +44,7 @@ export async function syncView(id: string) {
       (field === "birthday" && ((contact.birthdays?.length ?? 0) > 1 || person.birthday?.calendar === "lunar"));
     return [{field,label:labels[field],left,right,fromGoogle:!!left && !complex,toGoogle:!!right && !complex && (field !== "name" || !contact.names?.some(n => n.familyName || n.middleName || n.honorificPrefix || n.honorificSuffix) && (contact.names?.length ?? 0) <= 1)}];
   });
-  return { people, person, google, contact, source, snapshot, differences, row, revision:hub.revision, url, token,
+  return { people, person, automatic:link.auto_baseline, checked:link.auto_checked, google, contact, source, snapshot, differences, row, revision:hub.revision, url, token,
     writable: token.scope?.split(" ").includes(writeScope) === true };
 }
 
@@ -52,17 +52,23 @@ export async function applySync(form: FormData) {
   const id = String(form.get("id") ?? "");
   const view = await syncView(id);
   if (!view.person || view.snapshot !== form.get("snapshot")) return "stale";
+  return saveField(view, form.get("field"), form.get("direction"));
+}
+
+export async function saveField(view: Awaited<ReturnType<typeof syncView>>, key: unknown, direction: unknown, automatic = false) {
+  if (!view.person || !view.differences) return "stale";
   const { person, google, contact, source, token, url, revision, row } = view;
-  const change = view.differences.find(item => item.field === form.get("field"));
+  const id = person.id;
+  const change = view.differences.find(item => item.field === key);
   if (!change) return "stale";
   const field = change.field;
-  const direction = form.get("direction");
+
   if (direction === "hub" && change.fromGoogle) {
     return db().begin(async sql => {
       const [current] = await sql`update hub_state set revision=revision+1 where revision=${revision} returning revision`;
       if (!current) return "stale";
       const [linked] = await sql`select person_id from google_contact_links where person_id=${id}
-        and account_email=${row.account_email} and resource_name=${contact.resourceName}`;
+        and account_email=${row.account_email} and resource_name=${contact.resourceName} and (not ${automatic} or auto_baseline is not null) for update`;
       if (!linked) throw Error("link");
       if (field === "name") await sql`update people set name=${google.name},updated_at=now() where id=${id}`;
       else if (field === "birthday") await sql`update people set birthday=${JSON.stringify(google.birthday)}::text::jsonb,updated_at=now() where id=${id}`;
@@ -81,7 +87,12 @@ export async function applySync(form: FormData) {
     });
   }
   if (direction !== "google" || !change.toGoogle || !view.writable) return "blocked";
-  const [current] = await db()`select revision::text from hub_state`;
+  return db().begin(async sql => {
+  const [current] = await sql`select revision::text from hub_state for update`;
+  const [linked] = await sql`select person_id from google_contact_links where person_id=${id}
+    and account_email=${row.account_email} and resource_name=${contact.resourceName}
+    and (not ${automatic} or auto_baseline is not null) for update`;
+  if (!linked) return "stale";
   if (current.revision !== revision) return "stale";
   const target = { name:"names", emails:"emailAddresses", phoneNumbers:"phoneNumbers", company:"organizations", jobTitle:"organizations", birthday:"birthdays" }[field];
   const list = (values:string[], existing?: {value:string;type?:string}[]) => values.map(value => ({
@@ -99,4 +110,5 @@ export async function applySync(form: FormData) {
   });
   if (response.status === 400 && (await response.json()).error?.details?.some((d:{reason:string}) => d.reason === "failedPrecondition")) return "stale";
   return response.ok ? "google" : "failed";
+  });
 }

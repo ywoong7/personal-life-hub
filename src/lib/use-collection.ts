@@ -24,7 +24,12 @@ export function useCollection<T extends BaseEntity>(repository: Repository<T>) {
       if (event.key === null || event.key.startsWith("lifehub:v1:")) void reload();
     };
     window.addEventListener("storage", sync);
-    return () => window.removeEventListener("storage", sync);
+    const refresh = () => void reload();
+    window.addEventListener("hub-contacts-updated", refresh);
+    return () => {
+      window.removeEventListener("hub-contacts-updated", refresh);
+      window.removeEventListener("storage", sync);
+    };
   }, [reload]);
   const save = async (input: NewEntity<T>, id?: string) => {
     const item = id ? await repository.update(id, input) : await repository.create(input);
