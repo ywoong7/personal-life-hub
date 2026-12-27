@@ -1,0 +1,7 @@
+import { UsersRound, Utensils, ArchiveRestore } from "lucide-react";
+// Add another App Router page and one entry here to expand the main menu.
+export const navigation = [
+  { href: "/people", title: "사람 관리", icon: UsersRound },
+  { href: "/restaurants", title: "식당 관리", icon: Utensils },
+  { href: "/backup", title: "백업 · 복원", icon: ArchiveRestore },
+];

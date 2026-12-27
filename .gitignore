@@ -1,0 +1,20 @@
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+next-env.d.ts
+.env*
+!.env.example
+.vercel/
+.DS_Store
+playwright-report/
+test-results/
+
+# Private exports/data must stay out of Git and deployments.
+private-data/
+backups/
+upload/
+*.csv
+*.vcf
+lifehub-*.json
+*.zip

@@ -1,0 +1,38 @@
+"use client";
+import { useEffect, useRef, type ReactNode } from "react";
+import { X } from "lucide-react";
+
+export function Modal({ title, children, onClose, busy = false }: { title: string; children: ReactNode; onClose: () => void; busy?: boolean }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    dialog.showModal();
+    const oldOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { dialog.close(); document.body.style.overflow = oldOverflow; };
+  }, []);
+  return <dialog ref={ref} aria-labelledby="dialog-title"
+    onCancel={e => { e.preventDefault(); if (!busy) onClose(); }}
+    onClick={e => { if (e.target === ref.current && !busy) onClose(); }}
+    className="fixed m-auto max-h-[90dvh] w-[calc(100%-1.5rem)] max-w-lg overflow-y-auto rounded-2xl bg-white p-0 shadow-2xl">
+    <div className="px-5 pb-5 pt-4 sm:px-7 sm:pb-7 sm:pt-5">
+      <div className="mb-5 flex items-center justify-between gap-4 border-b border-line pb-3">
+        <h2 id="dialog-title" className="text-xl font-bold tracking-tight">{title}</h2>
+        <button type="button" disabled={busy} className="icon-button" aria-label="닫기" onClick={onClose}><X size={22}/></button>
+      </div>
+      {children}
+    </div>
+  </dialog>;
+}
+export function ConfirmDelete({ name, onClose, onConfirm, busy, error }: { name: string; onClose: () => void; onConfirm: () => void; busy: boolean; error: string }) {
+  return <Modal title="기록 삭제" onClose={onClose} busy={busy}>
+    <p className="break-words leading-relaxed"><strong>{name}</strong> 기록을 삭제할까요?</p>
+    <p className="mt-2 text-sm text-muted">삭제한 기록은 되돌릴 수 없습니다.</p>
+    {error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}
+    <div className="mt-6 flex gap-2">
+      <button type="button" autoFocus className="secondary-button flex-1" disabled={busy} onClick={onClose}>취소</button>
+      <button type="button" className="min-h-12 flex-1 rounded-xl bg-red-700 px-4 py-3 text-sm font-bold text-white hover:bg-red-800" disabled={busy} onClick={onConfirm}>{busy ? "삭제 중..." : "삭제"}</button>
+    </div>
+  </Modal>;
+}
