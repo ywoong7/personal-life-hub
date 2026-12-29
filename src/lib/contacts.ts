@@ -1,7 +1,7 @@
 import type { Person, PersonInput, PersonNote } from "@/types/entities";
 import { mergeBirthdays } from "./birthdays";
 
-export const DEFAULT_SOURCES = ["기본", "해외파견", "기타"] as const;
+export const DEFAULT_SOURCES = ["기본", "부동산", "제네바", "두바이"] as const;
 export const uniqueStrings = (values: string[]) => [
   ...new Set(values.map((v) => v.trim()).filter(Boolean)),
 ];

@@ -18,13 +18,14 @@ export function configuration() {
 }
 type Config = NonNullable<ReturnType<typeof configuration>>;
 
-export function authorization(config: Config, state: string, upgrade = false) {
+export function authorization(config: Config, state: string, upgrade = false, hint = config.email) {
   const params = new URLSearchParams({
     client_id: config.client_id, redirect_uri: config.redirect_uri,
     response_type: "code", scope: "openid email " + (upgrade ? writeScope : scope),
     state, access_type: "offline", prompt: "consent select_account",
-    login_hint: config.email,
+
   });
+  if (hint) params.set("login_hint",hint);
   return "https://accounts.google.com/o/oauth2/v2/auth?" + params;
 }
 
@@ -62,29 +63,43 @@ export async function readGoogle(url: string, accessToken: string) {
   return response.json();
 }
 
-export async function connection() {
-  const [row] = await db()`select account_email, encrypted_token, auto_paused from google_contacts_connection where singleton`;
-  return row as { account_email: string; encrypted_token: string; auto_paused: boolean } | undefined;
+export const sources: readonly string[] = ["기본", "부동산", "제네바", "두바이"];
+type Connection = { account_email:string; encrypted_token:string; auto_paused:boolean; source_name:string; sync_error:boolean; last_checked:Date|null };
+
+export async function connection(source = "기본") {
+  if (!sources.includes(source)) return;
+  const [row] = await db()`select account_email, encrypted_token, auto_paused, source_name, sync_error, last_checked
+    from google_contacts_connection where source_name=${source}`;
+  return row as Connection | undefined;
 }
 
-export async function connect(config: Config, code: string, upgrade = false) {
+export async function accountConfig(source = "기본") {
+  const base = configuration();
+  const row = base && await connection(source);
+  if (!base || !row || (source === "기본" && row.account_email !== base.email)) throw Error("account");
+  return { config:{...base,email:row.account_email}, row };
+}
+
+export async function connect(config: Config, code: string, upgrade = false, source = "기본") {
   const token = await exchange(config, { code, grant_type: "authorization_code", redirect_uri: config.redirect_uri });
   const profile = await readGoogle("https://openidconnect.googleapis.com/v1/userinfo", token.access_token);
-  if (!profile.email_verified || profile.email?.toLowerCase() !== config.email) return "account";
-  if (!token.refresh_token || !token.scope?.split(" ").includes(upgrade ? writeScope : scope)) return "permission";
-  const encrypted = encrypt(config, token.refresh_token);
+  const email = profile.email?.trim().toLowerCase();
+  if (!sources.includes(source) || !email || !profile.email_verified || (source === "기본") !== (email === config.email)) return "account";
+  if (!token.refresh_token || !token.scope?.split(" ").includes(upgrade || source !== "기본" ? writeScope : scope)) return "permission";
+  const encrypted = encrypt({...config,email}, token.refresh_token);
   if (upgrade) {
-    const result = await db()`update google_contacts_connection set encrypted_token=${encrypted} where account_email=${config.email}`;
-    return result.count ? "upgraded" : "failed";
+    const result = await db()`update google_contacts_connection set encrypted_token=${encrypted},sync_error=false
+      where account_email=${email} and source_name=${source}`;
+    return result.count ? "upgraded" : "account";
   }
-  const result = await db()`insert into google_contacts_connection (account_email, encrypted_token)
-    values (${config.email}, ${encrypted}) on conflict (singleton) do nothing`;
+  const result = await db()`insert into google_contacts_connection (account_email, encrypted_token, source_name, auto_paused, singleton)
+    values (${email}, ${encrypted}, ${source}, true, ${source === "기본" ? true : null}) on conflict do nothing`;
   return result.count ? "connected" : "exists";
 }
 
-export async function disconnect(config: Config) {
-  const row = await connection();
-  if (!row) return;
+export async function disconnect(source:string) {
+  const {config,row} = await accountConfig(source);
+
   const token = decrypt(config, row.encrypted_token);
   const response = await fetch("https://oauth2.googleapis.com/revoke", {
     method: "POST", body: new URLSearchParams({ token }), signal: AbortSignal.timeout(10000),

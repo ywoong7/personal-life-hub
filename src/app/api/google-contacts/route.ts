@@ -1,11 +1,14 @@
 import { createHash, randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
 import { authenticated, equal, key, sameOrigin } from "@/lib/auth";
-import { authorization, configuration, connect, connection, disconnect } from "@/lib/google-contacts";
+import { authorization, configuration, connect, connection, disconnect, sources } from "@/lib/google-contacts";
 
 const stateCookie = "lifehub_google_state";
-function finish(request: Request, status: string) {
-  return Response.redirect(new URL("/people/google?status=" + status, request.url), 303);
+function finish(request: Request, status: string, source = "기본") {
+  const url = new URL("/people/google", request.url);
+  url.searchParams.set("status", status);
+  url.searchParams.set("source", source);
+  return Response.redirect(url, 303);
 }
 
 async function sessionState(state: string) {
@@ -17,23 +20,26 @@ export async function POST(request: Request) {
   if (!sameOrigin(request) || !(await authenticated())) return new Response(null, { status: 403 });
   const config = configuration();
   if (!config || new URL(config.redirect_uri).origin !== request.headers.get("origin")) return finish(request, "setup");
+  const form = await request.formData();
+  const source = String(form.get("source") ?? "기본");
+  if (!sources.includes(source)) return finish(request,"failed");
   try {
-    const action = (await request.formData()).get("action");
+    const action = form.get("action");
+    const row = await connection(source);
     if (action === "disconnect") {
-      await disconnect(config);
-      return finish(request, "removed");
+      await disconnect(source);
+      return finish(request, "removed", source);
     }
     const upgrade = action === "upgrade";
-    const row = await connection();
-    if (upgrade ? row?.account_email !== config.email : action !== "connect" || row) return finish(request, "exists");
-    const state = (upgrade ? "write-" : "") + randomBytes(32).toString("hex");
+    if (upgrade ? !row : action !== "connect" || row) return finish(request, "exists", source);
+    const state = [sources.indexOf(source), upgrade ? "write" : "connect", randomBytes(32).toString("hex")].join("-");
     (await cookies()).set(stateCookie, await sessionState(state), {
       httpOnly: true, sameSite: "lax", secure: config.redirect_uri.startsWith("https:"),
       path: "/api/google-contacts", maxAge: 600,
     });
-    return Response.redirect(authorization(config, state, upgrade), 303);
+    return Response.redirect(authorization(config, state, upgrade || source !== "기본", row?.account_email ?? (source === "기본" ? config.email : "")), 303);
   } catch {
-    return finish(request, "failed");
+    return finish(request, "failed", source);
   }
 }
 
@@ -45,12 +51,14 @@ export async function GET(request: Request) {
   const expected = jar.get(stateCookie)?.value;
   if (!state || !expected || !equal(expected, await sessionState(state))) return finish(request, "expired");
   jar.set(stateCookie, "", { path: "/api/google-contacts", maxAge: 0 });
+  const [index, action] = state.split("-");
+  const source = sources[Number(index)];
   const config = configuration();
   const code = params.get("code");
-  if (!config || !code || params.has("error")) return finish(request, "cancelled");
+  if (!config || !source || !code || params.has("error")) return finish(request, "cancelled", source);
   try {
-    return finish(request, await connect(config, code, state.startsWith("write-")));
+    return finish(request, await connect(config, code, action === "write", source), source);
   } catch {
-    return finish(request, "failed");
+    return finish(request, "failed", source);
   }
 }

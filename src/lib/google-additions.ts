@@ -3,7 +3,7 @@ import { contactBaseline } from "./contact-changes";
 import { fromGoogle } from "./compare-contacts";
 import { union } from "./contact-merge";
 import { normalizePhone } from "./contacts";
-import { configuration, readGoogle, type Contact } from "./google-contacts";
+import { accountConfig, readGoogle, type Contact } from "./google-contacts";
 import { db } from "./data/database";
 import { syncView } from "./google-sync";
 
@@ -11,12 +11,12 @@ export function fingerprint(contact: Contact) {
   return createHash("sha256").update(JSON.stringify(contactBaseline(fromGoogle(contact)))).digest("hex");
 }
 
-export async function mergeAdditional(personId:string, source:Contact, revision:string) {
-  const view = await syncView(personId);
+export async function mergeAdditional(personId:string, source:Contact, revision:string, account:string) {
+  const view = await syncView(personId, account);
   if (!view.person || view.revision !== revision || !view.writable) return "stale";
   const {person,contact,token,url,row} = view;
   if (source.resourceName === contact.resourceName || !/^people\/[a-zA-Z0-9_-]+$/.test(source.resourceName)) return "invalid";
-  const config = configuration();
+  const {config} = await accountConfig(account);
   if (!config || config.email !== row.account_email) return "stale";
   const latest: Contact = await readGoogle("https://people.googleapis.com/v1/" + source.resourceName +
     "?personFields=names,phoneNumbers,emailAddresses,organizations,birthdays&sources=READ_SOURCE_TYPE_CONTACT",token.access_token);

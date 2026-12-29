@@ -14,18 +14,19 @@ const messages: Record<string,string> = {
   failed:"처리 결과를 확인하지 못했습니다. 최신 값을 확인해 주세요.",
 };
 
-export default async function SyncPage({searchParams}: {searchParams: Promise<{id?:string;status?:string}>}) {
+export default async function SyncPage({searchParams}: {searchParams: Promise<{id?:string;status?:string;source?:string}>}) {
   if (!await authenticated()) redirect("/login");
-  const {id,status} = await searchParams;
-  const data = await syncView(id ?? "").catch(() => null);
+  const {id,status,source="기본"} = await searchParams;
+  const data = await syncView(id ?? "", source).catch(() => null);
   return <section className="mx-auto max-w-3xl space-y-4 px-4 py-8">
-    <Link className="secondary-button" href="/people/google/compare">연락처 정리로 돌아가기</Link>
-    <h1 className="text-2xl font-bold">연락처 동기화</h1>
+    <Link className="secondary-button" href={"/people/google/compare?source="+encodeURIComponent(source)}>연락처 정리로 돌아가기</Link>
+    <h1 className="text-2xl font-bold">{source} · 연락처 동기화</h1>
     {status && Object.hasOwn(messages,status) && <p role="status">{messages[status]}</p>}
     {data?.people.some(p => p.status === "missing") && <p role="status">Google에서 사라진 연락처는 허브에 보관하고 검토 대기로 표시했습니다.</p>}
     {!data ? <p>연결된 연락처를 읽지 못했습니다. Google 연결을 확인해 주세요.</p> :
-      !data.people.length ? <Link href="/people/google/compare">먼저 전체 비교에서 연락처를 연결하세요.</Link> :
+      !data.people.length ? <Link href={"/people/google/compare?source="+encodeURIComponent(source)}>먼저 전체 비교에서 연락처를 연결하세요.</Link> :
       <form method="get" className="flex gap-2">
+        <input type="hidden" name="source" value={source} />
         <select className="field" name="id" aria-label="연결된 인물" defaultValue={id ?? ""} required>
           <option value="">인물 선택</option>
           {data.people.map(p => <option key={p.id} value={p.id}>{p.name}{p.status === "missing" ? " · Google 연락처 없음" : p.status === "review" ? " · 검토 필요" : p.status === "error" ? " · 확인 실패" : p.status ? " · 연결됨" : ""}</option>)}
@@ -36,9 +37,10 @@ export default async function SyncPage({searchParams}: {searchParams: Promise<{i
     {data?.person && data.differences && <>
       {data.checked && <p className="text-sm text-muted">최근 확인 · {new Date(data.checked).toLocaleString("ko-KR", {timeZone:"Asia/Seoul"})}</p>}
       {!data.writable && <form method="post" action="/api/google-contacts">
+        <input type="hidden" name="source" value={source} />
         <button className="secondary-button" name="action" value="upgrade">Google 쓰기 권한 승인</button>
       </form>}
-      {data.differences.length ? <MergePanel key={data.snapshot} id={data.person.id} snapshot={data.snapshot} items={data.differences} />
+      {data.differences.length ? <MergePanel source={source} key={data.snapshot} id={data.person.id} snapshot={data.snapshot} items={data.differences} />
         : <p>비교한 항목이 모두 일치합니다.</p>}
     </>}
   </section>;

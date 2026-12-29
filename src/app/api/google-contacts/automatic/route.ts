@@ -9,6 +9,7 @@ export async function POST(request: Request) {
     const status = await setAutomatic(form).catch(() => "failed");
     const url = new URL("/people/google", request.url);
 
+    url.searchParams.set("source", String(form.get("source") ?? "기본"));
     url.searchParams.set("status", status);
     return Response.redirect(url, 303);
   }

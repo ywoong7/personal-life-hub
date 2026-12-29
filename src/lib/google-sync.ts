@@ -2,7 +2,7 @@ import { contactBaseline } from "./contact-changes";
 import { union, valueFor, type MergeItem } from "./contact-merge";
 import { createHash } from "node:crypto";
 import { db, readHub } from "./data/database";
-import { configuration, connection, accessToken, readGoogle, writeScope, type Contact } from "./google-contacts";
+import { accountConfig, accessToken, readGoogle, writeScope, type Contact } from "./google-contacts";
 import { fromGoogle } from "./compare-contacts";
 import { normalizePhone } from "./contacts";
 import { displayBirthday } from "./birthdays";
@@ -12,10 +12,8 @@ type Field = keyof typeof labels;
 const fields = Object.keys(labels) as Field[];
 const mask = "metadata,names,phoneNumbers,emailAddresses,organizations,birthdays";
 
-export async function syncView(id: string) {
-  const config = configuration();
-  const row = config && await connection();
-  if (!config || !row || row.account_email !== config.email) throw Error("account");
+export async function syncView(id: string, account = "기본") {
+  const {config,row} = await accountConfig(account);
   const [links, hub] = await Promise.all([
     db()`select person_id,resource_name,auto_baseline,auto_status,auto_checked from google_contact_links where account_email=${config.email}`, readHub()
   ]);
@@ -30,7 +28,7 @@ export async function syncView(id: string) {
   const source = contact.metadata?.sources?.find(s => s.type === "CONTACT");
   if (!source?.etag || contact.resourceName !== link.resource_name) throw Error("source");
   const google = fromGoogle(contact);
-  const snapshot = createHash("sha256").update(JSON.stringify([id,hub.revision,contact.resourceName,source.etag])).digest("hex");
+  const snapshot = createHash("sha256").update(JSON.stringify([row.account_email,id,hub.revision,contact.resourceName,source.etag])).digest("hex");
   const localValues = contactBaseline(person), remoteValues = contactBaseline(google);
   const differences = fields.flatMap((field):MergeItem[] => {
     const format = (record: typeof google) => {
@@ -54,7 +52,7 @@ export async function syncView(id: string) {
 
 export async function applySync(form: FormData) {
   const id = String(form.get("id") ?? "");
-  const view = await syncView(id);
+  const view = await syncView(id, String(form.get("source") ?? "기본"));
   if (!view.person || view.snapshot !== form.get("snapshot")) return "stale";
   if (form.get("merge") === "1") return mergeSelection(view,form);
   return saveField(view, form.get("field"), form.get("direction"));

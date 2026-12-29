@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { db } from "./data/database";
-import { configuration } from "./google-contacts";
-import { review, insertPerson } from "./google-links";
+import { configuration, sources } from "./google-contacts";
+import { review, insertPerson, assignSource } from "./google-links";
 import { syncView, saveField } from "./google-sync";
 import { contactBaseline, decideChanges } from "./contact-changes";
 import { fromGoogle, compareContacts } from "./compare-contacts";
@@ -10,11 +10,11 @@ type Baseline = Partial<ReturnType<typeof contactBaseline>>;
 type Review = Awaited<ReturnType<typeof review>>;
 
 export async function setAutomatic(form: FormData) {
-  const account = configuration()?.email;
+  const account = String(form.get("source") ?? "기본");
   const action = form.get("automatic");
-  if (!account || (action !== "off" && action !== "on")) return "blocked";
-  await db()`update google_contacts_connection set auto_paused=${action === "off"} where account_email=${account}`;
-  return action;
+  if (!sources.includes(account) || (action !== "off" && action !== "on")) return "blocked";
+  const result = await db()`update google_contacts_connection set auto_paused=${action === "off"} where source_name=${account}`;
+  return result.count ? action : "blocked";
 }
 
 function agreed(hub: Parameters<typeof contactBaseline>[0], google: Parameters<typeof contactBaseline>[0], baseline: Baseline) {
@@ -27,7 +27,7 @@ function agreed(hub: Parameters<typeof contactBaseline>[0], google: Parameters<t
 
 export function planDiscovery(data: Review) {
   const linked = new Set(data.links.map(l => l.resource_name));
-  const people = new Set(data.links.map(l => l.person_id));
+  const people = data.linkedHub;
   const names = new Set(data.hub.people.map(p => p.name.trim().normalize("NFC").toLowerCase()));
   const groups = compareContacts(data.contacts, data.hub.people);
   const excluded = new Set(data.groups.filter(g => g.category === "검토 필요").flatMap(g => g.google.map(p => p.id)));
@@ -63,14 +63,15 @@ async function discover(data: Review) {
     updates.push({person_id:link.person_id, resource_name:link.resource_name, baseline:next, status});
   }
   const changed = await db().begin(async sql => {
-    const [active] = await sql`select singleton from google_contacts_connection where account_email=${data.row.account_email}
+    const [active] = await sql`select account_email from google_contacts_connection where account_email=${data.row.account_email}
       and encrypted_token=${data.row.encrypted_token} and not auto_paused for update`;
-    if (!active) return false;
+    if (!active) throw Error("inactive");
     const [state] = await sql`select revision::text from hub_state for update`;
-    if (state.revision !== data.hub.revision) return false;
+    if (state.revision !== data.hub.revision) throw Error("stale");
     if (candidates.length) await sql`update hub_state set revision=revision+1`;
     for (const item of candidates) {
       if (item.create) await insertPerson(sql, item.personId, item.contact);
+      await assignSource(sql, item.personId, data.row.source_name);
       await sql`insert into google_contact_links (account_email,resource_name,person_id,auto_baseline,auto_status,auto_checked)
         values (${data.row.account_email},${item.contact.id},${item.personId},${JSON.stringify(contactBaseline(item.contact))}::text::jsonb,'ok',now())`;
     }
@@ -82,10 +83,10 @@ async function discover(data: Review) {
   return {changed, pending};
 }
 
-async function reconcile(id: string, account: string) {
+async function reconcile(id: string, account: string, source:string) {
   let changed = false;
   for (let step = 0; step <= 6; step++) {
-    const view = await syncView(id);
+    const view = await syncView(id, source);
     if (!view.person || view.paused) return changed;
     const baseline: Baseline = view.automatic ?? {};
     const {next, decisions} = agreed(view.person, view.google, baseline);
@@ -110,24 +111,31 @@ async function reconcile(id: string, account: string) {
 }
 
 export async function runAutomatic(id?: string) {
-  const config = configuration();
-  if (!config) return {changed:false};
-  const [row] = await db()`select encrypted_token from google_contacts_connection where account_email=${config.email} and not auto_paused`;
-  if (!row) return {changed:false};
+  if (!configuration()) return {changed:false};
+  const accounts = await db()`select c.account_email,c.source_name from google_contacts_connection c
+    where not c.auto_paused and (${id ?? ""} = '' or exists(
+      select 1 from google_contact_links l where l.account_email=c.account_email and l.person_id=${id ?? ""}
+    )) order by c.source_name`;
   let changed = false;
-  let pending = id ? [id] : [];
-  if (!id) {
-    const data = await review();
-    const result = await discover(data);
-    changed = result.changed;
-    pending = result.pending;
-  }
-  for (const personId of pending) {
+  for (const {account_email:account,source_name:source} of accounts) {
     try {
-      if (await reconcile(personId, config.email)) changed = true;
+      let pending = id ? [id] : [];
+      if (!id) {
+        const result = await discover(await review(source));
+        changed ||= result.changed;
+        pending = result.pending;
+      }
+      for (const personId of pending) {
+        try {
+          if (await reconcile(personId, account, source)) changed = true;
+        } catch {
+          await db()`update google_contact_links set auto_status='error',auto_checked=now()
+            where account_email=${account} and person_id=${personId}`;
+        }
+      }
+      await db()`update google_contacts_connection set sync_error=false,last_checked=now() where account_email=${account} and not auto_paused`;
     } catch {
-      await db()`update google_contact_links set auto_status='error',auto_checked=now()
-        where account_email=${config.email} and person_id=${personId}`;
+      await db()`update google_contacts_connection set sync_error=true where account_email=${account}`;
     }
   }
   return {changed};

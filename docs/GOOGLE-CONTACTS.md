@@ -17,3 +17,9 @@
 6. 사람 관리 → Google 연락처 → Google 계정 연결에서 주계정을 승인한다. 이름·전화번호·이메일과 다음 페이지를 확인한다. 연결 해제는 Google 권한을 철회하고 저장된 토큰을 삭제한다.
 
 [Google OAuth 안내](https://developers.google.com/identity/protocols/oauth2/web-server) · [People API](https://developers.google.com/people/api/rest/v1/people.connections/list)
+
+## 계정 추가
+
+db/008-google-accounts.sql 적용 후 사람 관리 → Google 연락처에서 기본, 부동산, 제네바, 두바이 중 출처를 선택한다. 기본은 GOOGLE_CONTACTS_EMAIL 계정이다. 추가 계정은 Google 로그인에서 선택하고 연락처 읽기 및 쓰기를 승인한다. 테스트 모드이면 Google Auth Platform의 테스트 사용자에 각 계정을 등록한다.
+
+추가 계정은 일시중지 상태로 시작한다. 계정과 미리보기를 확인한 뒤 동기화를 재개한다. 앱을 열 때와 5분마다 활성 계정별로 확인하고, 인물 수정 직후 해당 계정만 확인한다. 한 사람의 자동 전송 대상은 한 계정으로 제한한다. 연결을 해제해도 허브 인물은 유지된다. 관계 태그와 Google 라벨 연동은 별도 작업이다.

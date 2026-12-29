@@ -2,11 +2,12 @@
 import { useState } from "react";
 import { defaultChoice, valueFor, type MergeItem } from "@/lib/contact-merge";
 
-export function MergePanel({items,id,snapshot}: {items:MergeItem[];id:string;snapshot:string}) {
+export function MergePanel({items,id,snapshot,source}: {items:MergeItem[];id:string;snapshot:string;source:string}) {
   const [choices,setChoices] = useState<Record<string,string>>(() => Object.fromEntries(items.map(item => [item.field,defaultChoice(item)])));
   const [preview,setPreview] = useState(false);
   const changes = items.filter(item => valueFor(item,choices[item.field]) !== null);
   return <form method="post" action="/api/google-contacts/sync" className="space-y-4">
+    <input type="hidden" name="source" value={source} />
     <input type="hidden" name="id" value={id} />
     <input type="hidden" name="snapshot" value={snapshot} />
     <input type="hidden" name="merge" value="1" />

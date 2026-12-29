@@ -6,6 +6,7 @@ export async function POST(request: Request) {
   const form = await request.formData();
   const status = await applySync(form).catch(() => "failed");
   const url = new URL("/people/google/sync", request.url);
+  url.searchParams.set("source", String(form.get("source") ?? "기본"));
   url.searchParams.set("id", String(form.get("id") ?? ""));
   url.searchParams.set("status", status);
   return Response.redirect(url, 303);

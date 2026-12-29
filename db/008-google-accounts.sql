@@ -1,0 +1,12 @@
+alter table google_contacts_connection add column if not exists source_name text not null default '기본';
+alter table google_contacts_connection add column if not exists sync_error boolean not null default false;
+alter table google_contacts_connection add column if not exists last_checked timestamptz;
+alter table google_contacts_connection drop constraint if exists google_contacts_connection_pkey;
+alter table google_contacts_connection alter column singleton drop not null;
+alter table google_contacts_connection alter column singleton drop default;
+create unique index if not exists google_connection_primary on google_contacts_connection(singleton);
+create unique index if not exists google_connection_email on google_contacts_connection(account_email);
+create unique index if not exists google_connection_source on google_contacts_connection(source_name);
+alter table google_contacts_connection alter column auto_paused set default true;
+alter table google_contacts_connection drop constraint if exists google_source_valid;
+alter table google_contacts_connection add constraint google_source_valid check (source_name in ('기본','부동산','제네바','두바이'));
