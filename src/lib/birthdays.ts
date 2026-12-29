@@ -22,6 +22,21 @@ export function solarVCardBirthday(b: Birthday | null) {
   if (!b || b.calendar !== "solar" || b.year === null) return null;
   return `${String(b.year).padStart(4,"0")}-${String(b.month).padStart(2,"0")}-${String(b.day).padStart(2,"0")}`;
 }
+
+export function lunarContactField(b: Birthday | null) {
+  return b?.calendar==="lunar" ? {key:"음력 생일",value:displayBirthday(b)} : undefined;
+}
+
+export function readLunarContactField(fields: {key:string;value:string}[] = []): Birthday | null {
+  const text = fields.find(field => field.key === "음력 생일")?.value;
+  const match = text?.match(/^음력( · 윤달)? (?:(\d{1,4})년 )?(\d{1,2})월 (\d{1,2})일$/);
+  if (!match) return null;
+  const birthday: Birthday = {
+    calendar: "lunar", leapMonth: !!match[1], year: match[2] ? Number(match[2]) : null,
+    month: Number(match[3]), day: Number(match[4]),
+  };
+  return isBirthday(birthday) ? birthday : null;
+}
 export function mergeBirthdays(a: Birthday | null, b: Birthday | null) {
   if(!a || !b) return {birthday:a ?? b,conflict:false};
   const same = a.calendar===b.calendar && a.month===b.month && a.day===b.day && a.leapMonth===b.leapMonth;

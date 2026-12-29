@@ -4,6 +4,7 @@ db/001-hub.sql은 빈 DB 초기화용이며 db/002-settings.sql은 태그 순서
 
 | 테이블 | 내용 |
 | --- | --- |
+| schedules, calendar_connection | 일정·만남 메모, 암호화된 캘린더 연결 정보. db/011-schedule.sql을 사용하며 기존 사람·식당 백업 범위와 별도다. |
 | people | id, 이름, 정규화된 phone_keys, profile, birthday, last_met, notes, 생성·수정 시각 |
 | relation_groups, tags | 관계 대분류와 태그 목록. tags는 관계, sourceTags는 출처, areas·categories·cuisines는 식당 분류 |
 | person_tags, restaurant_tags | 각 레코드와 태그 연결 |

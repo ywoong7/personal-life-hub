@@ -16,7 +16,10 @@ import { TagManager } from "./tag-manager";
 import { displayBirthday } from "@/lib/birthdays";
 import { ContactBackup } from "./contact-backup";
 
-function PersonCard({ person, catalog, onEdit, onDelete }: { person: Person; catalog:PersonTagCatalog; onEdit: () => void; onDelete: () => void }) {
+import {history,type Schedule} from "@/lib/schedule";
+import {useSchedule} from "@/lib/use-schedule";
+
+function PersonCard({ person, catalog, onEdit, onDelete }: { person: Person & {meetings:Schedule[]}; catalog:PersonTagCatalog; onEdit: () => void; onDelete: () => void }) {
   const shades = ["bg-[#e4eee6] text-[#326347]", "bg-[#f4e9d7] text-[#8a5b26]", "bg-[#e7eaf7] text-[#515f8a]", "bg-[#f1e2ec] text-[#875478]"];
   const shade = shades[person.name.charCodeAt(0) % shades.length];
   return <article className="card-panel flex min-w-0 flex-col p-5 transition-shadow hover:shadow-md">
@@ -35,6 +38,14 @@ function PersonCard({ person, catalog, onEdit, onDelete }: { person: Person; cat
       {(person.contact||(!person.phoneNumbers.length&&!person.emails.length))&&<div className="flex items-start gap-2.5 text-muted"><ContactRound size={17} className="mt-0.5 shrink-0"/><span className="min-w-0 break-words">{person.contact || "연락처 미등록"}</span></div>}
       {person.birthday&&<div className="flex items-start gap-2.5 text-muted"><Cake size={17} className="mt-0.5 shrink-0"/><span>생일 <span className="ml-1 font-medium text-ink">{displayBirthday(person.birthday)}</span></span></div>}
       <div className="flex items-start gap-2.5 text-muted"><CalendarDays size={17} className="mt-0.5 shrink-0"/><span>최근 만남 <span className="ml-1 font-medium text-ink">{displayDate(person.lastMet)}</span></span></div>
+      {person.meetings.length>0&&<details open className="space-y-2">
+        <summary className="cursor-pointer text-sm font-semibold text-brand-700">만남 이력 · 일정 기준 ({person.meetings.length})</summary>
+        {person.meetings.map(e=><div key={e.id} className="rounded-xl bg-canvas p-3 text-sm">
+          <strong>{displayDate(e.start.slice(0,10))} {e.kind} · {e.title}</strong>
+          {e.memo&&<p className="whitespace-pre-wrap break-words">{e.memo}</p>}
+          {e.personal[person.id]&&<p className="whitespace-pre-wrap break-words">개인 메모 · {e.personal[person.id]}</p>}
+        </div>)}
+      </details>}
       <div className="flex items-start gap-2.5"><NotebookPen size={17} className="mt-0.5 shrink-0 text-muted"/><div className="min-w-0 flex-1 space-y-2 text-muted">{person.notes.length ? <>
         {person.notes.slice(0,2).map(note=><div key={note.id}><p className="text-xs font-semibold">{displayDate(note.date)}</p><p className="whitespace-pre-wrap break-words leading-relaxed">{note.text}</p></div>)}
         {person.notes.length>2&&<details><summary className="cursor-pointer text-xs font-semibold text-brand-700">지난 기록 {person.notes.length-2}개 더 보기</summary><div className="mt-2 space-y-2">{person.notes.slice(2).map(note=><div key={note.id}><p className="text-xs font-semibold">{displayDate(note.date)}</p><p className="whitespace-pre-wrap break-words">{note.text}</p></div>)}</div></details>}
@@ -44,7 +55,13 @@ function PersonCard({ person, catalog, onEdit, onDelete }: { person: Person; cat
   </article>;
 }
 export function PeopleScreen() {
-  const { items, loaded, loadError, reload, save, remove } = useCollection(repositories.people);
+  const { items:records, loaded, loadError, reload, save, remove } = useCollection(repositories.people);
+  const calendar=useSchedule("");
+  const items=useMemo(()=>records.map(person=>{
+    const meetings=history(person,calendar.data?.events??[],calendar.now);
+    const latest=meetings[0]?.start.slice(0,10);
+    return {...person,meetings,lastMet:latest && latest>(person.lastMet??"") ? latest : person.lastMet};
+  }),[records,calendar.data,calendar.now]);
   const [query, setQuery] = useState("");
   const [showTagManager, setShowTagManager] = useState(false);
   const [catalog, setCatalog] = useState<PersonTagCatalog>({tags:[],sourceTags:[],relationGroups:[]});
@@ -112,6 +129,7 @@ export function PeopleScreen() {
   }
   return <section className="mx-auto max-w-[1440px] space-y-6 px-4 py-6 sm:px-7 sm:py-9 lg:space-y-8 lg:px-10 lg:py-11">
     <PageHeader title="사람 관리" description="소중한 사람과의 만남을 기록하세요." action="사람 추가" onAdd={openAdd} disabled={!loaded || !!loadError}/>
+    {(calendar.failed||calendar.data?.error)&&<p role="alert" className="text-red-700">일정 동기화에 실패했습니다. <Link className="underline" href="/schedule">일정 관리</Link>에서 {calendar.data?.authorizationRequired?"Google을 다시 연결":"동기화를 다시 시도"}해 주세요.</p>}
     <Link href="/people/google" className="secondary-button">Google 연락처 · 계정 관리</Link>
     <StatTiles stats={[{ label: "등록 인원", value: items.length, icon: UsersRound }, { label: "최근 30일 만남", value: items.filter(person => person.lastMet && person.lastMet >= daysAgo(30) && person.lastMet <= localDate()).length, icon: CalendarDays }, { label: "그룹 태그", value: catalog.tags.length, icon: Tag }]}/>
     <div className="space-y-3">
@@ -136,7 +154,7 @@ export function PeopleScreen() {
         <p className="sr-only" role="status">{message}</p>
       </div>
       {!loaded ? <LoadingCards/> : loadError ? <ErrorState error={loadError} onRetry={() => void reload()}/> : visible.length === 0 ? <EmptyState icon={UsersRound} filtered={!!(query || groupId || tag || source)} title="아직 등록된 사람이 없어요." addLabel="첫 사람 추가" onReset={reset} onAdd={openAdd}/> :
-        <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-1 lg:grid-cols-2 xl:grid-cols-3">{visible.map(person => <PersonCard key={person.id} person={person} catalog={catalog} onEdit={() => setForm({ person })} onDelete={() => { setDeleting(person); setDeleteError(""); }}/>)}</div>}
+        <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-1 lg:grid-cols-2 xl:grid-cols-3">{visible.map(person => <PersonCard key={person.id} person={person} catalog={catalog} onEdit={() => setForm({ person:records.find(p=>p.id===person.id)! })} onDelete={() => { setDeleting(person); setDeleteError(""); }}/>)}</div>}
     </div>
     {form && <PersonForm person={form.person} people={items} catalog={catalog} onClose={() => setForm(null)} onSave={async (input, id) => { await save(input, id); reset(); setMessage(id ? "사람 정보를 수정했습니다." : "사람을 추가했습니다."); }}/>}
     {showTagManager && <TagManager people={items} catalog={catalog} onChange={updateTag} onFilter={filterByTag} onClose={()=>setShowTagManager(false)}/>}

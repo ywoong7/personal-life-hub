@@ -14,7 +14,6 @@ export function Modal({ title, children, onClose, busy = false }: { title: strin
   }, []);
   return <dialog ref={ref} aria-labelledby="dialog-title"
     onCancel={e => { e.preventDefault(); if (!busy) onClose(); }}
-    onClick={e => { if (e.target === ref.current && !busy) onClose(); }}
     className="fixed m-auto max-h-[90dvh] w-[calc(100%-1.5rem)] max-w-lg overflow-y-auto rounded-2xl bg-white p-0 shadow-2xl">
     <div className="px-5 pb-5 pt-4 sm:px-7 sm:pb-7 sm:pt-5">
       <div className="mb-5 flex items-center justify-between gap-4 border-b border-line pb-3">

@@ -1,0 +1,61 @@
+import type {Person} from "@/types/entities"
+
+export const kinds = ["점심","저녁","회의","아침","커피","기타"]
+export type Schedule = {
+  id:string
+  title:string
+  start:string
+  end:string
+  allDay:boolean
+  google:boolean
+  removed:boolean
+  cancelled:boolean
+  kind:string
+  people:string[]
+  memo:string
+  personal:Record<string,string>
+  version:number
+  etag?:string
+  readOnly?:boolean
+  guests?:string[]
+}
+
+export function suggestedPeople(event:Schedule,people:Person[]){
+  const emails=new Set(event.guests?.map(email=>email.trim().toLowerCase()))
+  return people.filter(p=>p.emails.some(email=>emails.has(email.trim().toLowerCase())))
+}
+
+export function seoul(time:number|string = Date.now()){
+  return new Date(new Date(time).getTime()+32400000).toISOString().slice(0,16)
+}
+
+export function moveStart(event:Pick<Schedule,"start"|"end">,start:string){
+  const duration=Date.parse(event.end+"Z")-Date.parse(event.start+"Z")
+  const nextEnd=Date.parse(start+"Z")+duration
+  if(!Number.isFinite(nextEnd)||duration<=0)return {start}
+  return {start,end:new Date(nextEnd).toISOString().slice(0,16)}
+}
+
+export function history(person:Person, events:Schedule[], now:string){
+  return events.filter(e=>!e.cancelled && !e.removed && e.end<=now && e.kind && e.people.includes(person.id))
+    .sort((a,b)=>b.start.localeCompare(a.start))
+}
+
+export function birthdays(people:Person[], month:string){
+  const dates = new Map<string,Person[]>()
+  const lunar = new Intl.DateTimeFormat("en-u-ca-dangi",{month:"numeric",day:"numeric",timeZone:"UTC"})
+  const [year,m]=month.split("-").map(Number)
+  for(let day=1;day<=new Date(Date.UTC(year,m,0)).getUTCDate();day++){
+    const date=new Date(Date.UTC(year,m-1,day))
+    const parts=lunar.formatToParts(date)
+    const lm=parts.find(p=>p.type==="month")?.value ?? ""
+    const ld=Number(parts.find(p=>p.type==="day")?.value)
+    const matches=people.filter(({birthday:b})=>{
+      if(!b || (b.year && b.year>year))return false
+      return b.calendar==="solar" ? b.month===m && b.day===day :
+        b.month===parseInt(lm) && b.day===ld && b.leapMonth===lm.endsWith("bis")
+    })
+    if(matches.length)dates.set(date.toISOString().slice(0,10),matches)
+  }
+  return dates
+}

@@ -8,6 +8,7 @@ import { review, insertPerson, assignSource } from "./google-links";
 import { syncView, saveField } from "./google-sync";
 import { contactBaseline, decideChanges } from "./contact-changes";
 import { fromGoogle, compareContacts } from "./compare-contacts";
+import { lunarContactField } from "./birthdays";
 
 type Baseline = Partial<ReturnType<typeof contactBaseline>>;
 type Review = Awaited<ReturnType<typeof review>>;
@@ -102,6 +103,19 @@ async function reconcile(id: string, account: string, source:string) {
   for (let step = 0; step <= 6; step++) {
     const view = await syncView(id, source);
     if (!view.person || view.paused) return changed;
+    const lunar = lunarContactField(view.person.birthday);
+    const fields = view.contact.userDefined ?? [];
+    const saved = fields.find(f=>f.key==="음력 생일");
+    if (view.writable && lunar && saved?.value!==lunar.value) {
+      const response = await fetch(view.url+":updateContact?updatePersonFields=userDefined", {
+        method:"PATCH",signal:AbortSignal.timeout(10000),
+        headers:{Authorization:"Bearer "+view.token.access_token,"Content-Type":"application/json"},
+        body:JSON.stringify({resourceName:view.contact.resourceName,metadata:{sources:[view.source]},
+          userDefined:[...fields.filter(f=>f.key!==lunar.key).map(({key,value})=>({key,value})),lunar]}),
+      });
+      if(!response.ok)throw Error("lunar birthday");
+      continue;
+    }
     const baseline: Baseline = view.automatic ?? {};
     const {next, decisions} = agreed(view.person, view.google, baseline);
     const pending = decisions.find(d => {
@@ -138,7 +152,9 @@ export async function runAutomatic(id?: string) {
       if (!id) {
         const result = await discover(await review(source));
         changed ||= result.changed;
-        pending = result.pending;
+        const lunar = await db()`select l.person_id from google_contact_links l join people p on p.id=l.person_id
+          where l.account_email=${account} and p.birthday->>'calendar'='lunar'`;
+        pending = [...new Set([...result.pending,...lunar.map(row=>String(row.person_id))])];
       }
       for (const personId of pending) {
         try {

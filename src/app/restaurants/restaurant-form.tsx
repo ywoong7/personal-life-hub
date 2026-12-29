@@ -19,7 +19,7 @@ export function RestaurantForm({ places,restaurant, onClose, onSave }: { places:
   const [details,setDetails]=useState<RestaurantDetails>(restaurant?.details??emptyRestaurantDetails());
   const [detailTags,setDetailTags]=useState(details.tags.join(", "));
   function changeDetail(key:Exclude<keyof RestaurantDetails,"tags">,value:string) {setDetails(old=>({...old,[key]:value}));}
-  const [status, setStatus] = useState<RestaurantInput["status"]>(restaurant?.status ?? "planned");
+  const [status, setStatus] = useState<RestaurantInput["status"]>(restaurant?.status ?? "visited");
   const [rating, setRating] = useState<Rating | null>(restaurant?.rating ?? null);
   const [review, setReview] = useState(restaurant?.review ?? "");
   const [recommendedMenu, setRecommendedMenu] = useState(restaurant?.recommendedMenu ?? "");

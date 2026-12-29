@@ -30,7 +30,7 @@ export function authorization(config: Config, state: string, upgrade = false, hi
   return "https://accounts.google.com/o/oauth2/v2/auth?" + params;
 }
 
-function encrypt(config: Config, token: string) {
+export function encrypt(config: Pick<Config, "key" | "email">, token: string) {
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", config.key, iv);
   cipher.setAAD(Buffer.from(config.email));
@@ -38,7 +38,7 @@ function encrypt(config: Config, token: string) {
   return Buffer.concat([iv, cipher.getAuthTag(), data]).toString("base64");
 }
 
-function decrypt(config: Config, encrypted: string) {
+export function decrypt(config: Pick<Config, "key" | "email">, encrypted: string) {
   const data = Buffer.from(encrypted, "base64");
   const cipher = createDecipheriv("aes-256-gcm", config.key, data.subarray(0, 12));
   cipher.setAAD(Buffer.from(config.email));
@@ -135,6 +135,7 @@ export async function disconnect(source:string) {
 }
 
 export type Contact = {
+  userDefined?: {key:string;value:string}[];
   resourceName: string;
   memberships?: {contactGroupMembership?: {contactGroupResourceName:string}}[];
   metadata?: {sources?: {type:string;etag:string}[]};
@@ -166,7 +167,7 @@ export async function preview(config: Config, encrypted: string, page: string) {
 export async function allContacts(config: Config, encrypted: string) {
   const {access_token: access} = await accessToken(config, encrypted);
   const params = new URLSearchParams({
-    personFields: "names,phoneNumbers,emailAddresses,organizations,birthdays,memberships",
+    personFields: "names,phoneNumbers,emailAddresses,organizations,birthdays,memberships,userDefined",
     sources: "READ_SOURCE_TYPE_CONTACT", pageSize: "1000",
   });
   const contacts: Contact[] = [];

@@ -19,7 +19,7 @@ export async function mergeAdditional(personId:string, source:Contact, revision:
   const {config} = await accountConfig(account);
   if (!config || config.email !== row.account_email) return "stale";
   const latest: Contact = await readGoogle("https://people.googleapis.com/v1/" + source.resourceName +
-    "?personFields=names,phoneNumbers,emailAddresses,organizations,birthdays&sources=READ_SOURCE_TYPE_CONTACT",token.access_token);
+    "?personFields=names,phoneNumbers,emailAddresses,organizations,birthdays,userDefined&sources=READ_SOURCE_TYPE_CONTACT",token.access_token);
   if (latest.resourceName !== source.resourceName || fingerprint(latest) !== fingerprint(source)) return "stale";
   const extra = fromGoogle(latest);
   if (!extra.phoneNumbers.length && !extra.emails.length) return "invalid";

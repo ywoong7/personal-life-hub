@@ -1,4 +1,5 @@
 import { fingerprint, mergeAdditional } from "./google-additions";
+import { lunarContactField } from "./birthdays";
 import { contactBaseline } from "./contact-changes";
 import { createHash, randomUUID } from "node:crypto";
 import { db, readHub } from "./data/database";
@@ -125,7 +126,9 @@ export async function sendToGoogle(data: Awaited<ReturnType<typeof review>>, id:
   const token = await accessToken(config, data.row.encrypted_token);
   if (!token.scope?.split(" ").includes(writeScope)) return "permission";
   const birthday = person.birthday;
+  const lunar = lunarContactField(birthday);
   const payload = {
+    userDefined: lunar ? [lunar] : undefined,
     names: [{ givenName: person.name.trim() }],
     phoneNumbers: uniquePhones(person.phoneNumbers).map(value => ({ value, type:person.phoneLabels?.[value] })),
     emailAddresses: person.emails.map(value => ({ value })),

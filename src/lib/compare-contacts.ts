@@ -1,5 +1,5 @@
 import type { Person } from "@/types/entities";
-import { isBirthday, mergeBirthdays } from "./birthdays";
+import { isBirthday, mergeBirthdays, readLunarContactField } from "./birthdays";
 import { normalizePhone } from "./contacts";
 import type { Contact } from "./google-contacts";
 
@@ -24,7 +24,7 @@ export function fromGoogle(contact: Contact): RecordView {
     emails: contact.emailAddresses?.map(e => e.value).filter(Boolean) ?? [],
     company: job?.name ?? "",
     jobTitle: job?.title ?? "",
-    birthday: isBirthday(birthday) ? birthday : null,
+    birthday: readLunarContactField(contact.userDefined) ?? (isBirthday(birthday) ? birthday : null),
   };
 }
 

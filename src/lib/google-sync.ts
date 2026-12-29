@@ -10,7 +10,7 @@ import { displayBirthday } from "./birthdays";
 const labels = { name: "이름", phoneNumbers: "전화번호", emails: "이메일", company: "회사", jobTitle: "직책", birthday: "생일" };
 type Field = keyof typeof labels;
 const fields = Object.keys(labels) as Field[];
-const mask = "metadata,names,phoneNumbers,emailAddresses,organizations,birthdays";
+const mask = "metadata,names,phoneNumbers,emailAddresses,organizations,birthdays,userDefined";
 
 export async function syncView(id: string, account = "기본") {
   const {config,row} = await accountConfig(account);
@@ -41,7 +41,7 @@ export async function syncView(id: string, account = "기본") {
     if (remoteValues[field] === localValues[field]) return [];
     const complex =
       ((field === "company" || field === "jobTitle") && (contact.organizations?.length ?? 0) > 1) ||
-      (field === "birthday" && ((contact.birthdays?.length ?? 0) > 1 || person.birthday?.calendar === "lunar"));
+      (field === "birthday" && ((contact.birthdays?.length ?? 0) > 1 || person.birthday?.calendar === "lunar" || google.birthday?.calendar === "lunar"));
     const combined = (field === "phoneNumbers" || field === "emails") && left && right
       ? union(field,person[field],google[field]).join(" · ") : undefined;
     return [{field,label:labels[field],left,right,combined,fromGoogle:!!left && !complex,toGoogle:!!right && !complex && (field !== "name" || !contact.names?.some(n => n.familyName || n.middleName || n.honorificPrefix || n.honorificSuffix) && (contact.names?.length ?? 0) <= 1)}];
