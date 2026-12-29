@@ -59,6 +59,20 @@ function holidays(year:number) {
   return dates;
 }
 
+function holidaysForYear(year:number) {
+  if (!cache.has(year)) cache.set(year,holidays(year));
+  return cache.get(year)!;
+}
+
+// Send nearby years with the page, before Google Calendar or the database responds.
+export function initialKoreanHolidays(year:number) {
+  const result:Record<string,string> = {};
+  for (let y=year-2; y<=year+2; y++) {
+    for (const [date,name] of holidaysForYear(y)) result[date]=name;
+  }
+  return result;
+}
+
 export function koreanHolidaysForMonth(month:string) {
   const [year, m] = month.split("-").map(Number);
   const start = Date.UTC(year,m-1,1)-6*day;
@@ -67,8 +81,7 @@ export function koreanHolidaysForMonth(month:string) {
   for (let time=start; time<end; time+=day) {
     const date = dateKey(time);
     const y = new Date(time).getUTCFullYear();
-    if (!cache.has(y)) cache.set(y,holidays(y));
-    const name = cache.get(y)?.get(date);
+    const name = holidaysForYear(y).get(date);
     if (name) result[date]=name;
   }
   return result;

@@ -20,7 +20,9 @@ function dayColor(weekday:number,holiday?:string,selected=false){
   return ""
 }
 
-export function ScheduleScreen({initialDate,connectionFailed}:{initialDate:string,connectionFailed:boolean}){
+export function ScheduleScreen({initialDate,initialHolidays,connectionFailed}:{
+  initialDate:string,initialHolidays:Record<string,string>,connectionFailed:boolean
+}){
   const {items:people,loaded,loadError}=useCollection(repositories.people)
   const [date,setDate]=useState(initialDate)
   const [weekly,setWeekly]=useState(false)
@@ -34,7 +36,7 @@ export function ScheduleScreen({initialDate,connectionFailed}:{initialDate:strin
     return ()=>{document.body.style.overflow=previous}
   },[expanded])
   const {data,now,failed,reload}=useSchedule(month)
-  const koreanHoliday=(day:string)=>data?.holidays?.[day]
+  const koreanHoliday=(day:string)=>data?.holidays?.[day]??initialHolidays[day]
   const [editing,setEditing]=useState<Schedule>()
   const [year,m]=month.split("-").map(Number)
   const first=new Date(Date.UTC(year,m-1,1)).getUTCDay()
