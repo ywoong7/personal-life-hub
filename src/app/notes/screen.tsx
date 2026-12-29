@@ -174,7 +174,7 @@ export function NotesScreen() {
           {choice && <button type="button" className="text-xs text-brand-700" onClick={() => setChoice(undefined)}>자동 분류</button>}
         </fieldset>
         <div className="flex items-center gap-2">
-          <textarea rows={2} className="field min-w-0 flex-1" aria-label="빠른 입력" placeholder="생각난 일이나 링크를 남겨 보세요"
+          <textarea rows={5} className="field min-w-0 flex-1 resize-y max-h-[32dvh]" aria-label="빠른 입력" placeholder="생각난 일이나 링크를 남겨 보세요"
             maxLength={10000} value={content} disabled={busy} onChange={e => setContent(e.target.value)}
             onKeyDown={e => {
               if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); submit(); }
@@ -259,7 +259,7 @@ export function NotesScreen() {
       <form className="space-y-4" onSubmit={e => { e.preventDefault(); updateDraft(editing); }}>
         <fieldset disabled={busy} className="space-y-3">
           <KindButtons selected={editing.kind} choose={value => setEditing({ ...editing, kind: value })}/>
-          <textarea className="field" aria-label="본문" rows={5} required maxLength={10000} value={editing.content}
+          <textarea className="field resize-y max-h-[46dvh]" aria-label="본문" rows={10} required maxLength={10000} value={editing.content}
             onChange={e => setEditing({ ...editing, content: e.target.value })}/>
           <label className="block">태그<input className="field" placeholder="자동차, 행정" value={tagText} onChange={e => setTagText(e.target.value)}/></label>
           {editing.kind === "todo" && <label className="block">마감일<input type="date" className="field" value={editing.due}
