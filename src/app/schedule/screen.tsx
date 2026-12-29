@@ -7,7 +7,6 @@ import {repositories} from "@/lib/data"
 import {displayBirthday} from "@/lib/birthdays"
 import {birthdays,type Schedule} from "@/lib/schedule"
 import {useSchedule} from "@/lib/use-schedule"
-import {koreanHoliday} from "@/lib/korean-holidays"
 import {Editor} from "./editor"
 
 function eventTitle(event:Schedule){
@@ -35,6 +34,7 @@ export function ScheduleScreen({initialDate,connectionFailed}:{initialDate:strin
     return ()=>{document.body.style.overflow=previous}
   },[expanded])
   const {data,now,failed,reload}=useSchedule(month)
+  const koreanHoliday=(day:string)=>data?.holidays?.[day]
   const [editing,setEditing]=useState<Schedule>()
   const [year,m]=month.split("-").map(Number)
   const first=new Date(Date.UTC(year,m-1,1)).getUTCDay()

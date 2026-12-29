@@ -1,6 +1,7 @@
 import {authenticated,sameOrigin} from "@/lib/auth"
 import {db} from "@/lib/data/database"
 import {kinds,seoul,type Schedule} from "@/lib/schedule"
+import {koreanHolidaysForMonth} from "@/lib/korean-holidays"
 import {CalendarAuthorizationRequired,CalendarConflict,readGoogle,syncGoogle,writeGoogle} from "./google"
 
 let ready:Promise<void>|undefined
@@ -41,7 +42,8 @@ export async function GET(req:Request){
       if(!(cause instanceof CalendarConflict))await new Promise(resolve=>setTimeout(resolve,600))
     }
   }
-  return Response.json({events,error,authorizationRequired,connected:!!connection,configured:!!(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET && process.env.GOOGLE_REDIRECT_URI && process.env.GOOGLE_CONTACTS_KEY)},{headers:{"Cache-Control":"private, no-store"}})
+  const holidays = koreanHolidaysForMonth(month)
+  return Response.json({events,holidays,error,authorizationRequired,connected:!!connection,configured:!!(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET && process.env.GOOGLE_REDIRECT_URI && process.env.GOOGLE_CONTACTS_KEY)},{headers:{"Cache-Control":"private, no-store"}})
 }
 
 export async function PUT(req:Request){

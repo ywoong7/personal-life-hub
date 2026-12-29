@@ -3,7 +3,7 @@ import {useEffect,useState} from "react"
 import {seoul,type Schedule} from "./schedule"
 
 export function useSchedule(month:string){
-  const [data,setData]=useState<{events:Schedule[],connected:boolean,configured:boolean,error:boolean,authorizationRequired:boolean}>()
+  const [data,setData]=useState<{events:Schedule[],holidays:Record<string,string>,connected:boolean,configured:boolean,error:boolean,authorizationRequired:boolean}>()
   const [failed,setFailed]=useState(false)
   const [now,setNow]=useState(()=>seoul())
   const [revision,refresh]=useState(0)

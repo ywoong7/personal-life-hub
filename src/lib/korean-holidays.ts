@@ -59,8 +59,17 @@ function holidays(year:number) {
   return dates;
 }
 
-export function koreanHoliday(date:string) {
-  const year = Number(date.slice(0,4));
-  if (!cache.has(year)) cache.set(year,holidays(year));
-  return cache.get(year)?.get(date);
+export function koreanHolidaysForMonth(month:string) {
+  const [year, m] = month.split("-").map(Number);
+  const start = Date.UTC(year,m-1,1)-6*day;
+  const end = Date.UTC(year,m,1)+6*day;
+  const result:Record<string,string> = {};
+  for (let time=start; time<end; time+=day) {
+    const date = dateKey(time);
+    const y = new Date(time).getUTCFullYear();
+    if (!cache.has(y)) cache.set(y,holidays(y));
+    const name = cache.get(y)?.get(date);
+    if (name) result[date]=name;
+  }
+  return result;
 }
