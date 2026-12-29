@@ -64,6 +64,11 @@ export function Editor({event,people,close,saved,connected}:{event:Schedule,peop
       {people.filter(p=>draft.people.includes(p.id)).map(p=><label className="block" key={p.id}>{p.name} 개인 메모
         <textarea className="field" value={draft.personal[p.id]??""} onChange={e=>update({personal:{...draft.personal,[p.id]:e.target.value}})}/>
       </label>)}
+      {Array.from(new Set([...draft.people, ...Object.keys(draft.personal)]))
+        .filter(id => !people.some(p => p.id === id)).map(id => <div key={id} className="rounded-xl bg-canvas p-3 text-sm">
+          <strong>{draft.attendeeNames?.[id] ?? id} · 연결되지 않은 사람</strong>
+          <p className="whitespace-pre-wrap break-words">{draft.personal[id]}</p>
+        </div>)}
       {draft.removed&&<p>삭제되거나 취소된 일정입니다. 메모는 보관됩니다.</p>}
       {error&&<p role="alert" className="text-red-700">{error}</p>}
       {confirmDelete?<div className="space-y-2">

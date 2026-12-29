@@ -1,5 +1,6 @@
 import postgres from "postgres";
 import { DEFAULT_SOURCES, normalizePhone } from "@/lib/contacts";
+import type { Restaurant } from "@/types/entities";
 import type { Hub } from "./hub";
 import { validateBackup } from "./backup";
 import { relationGroups } from "../person-tags";
@@ -16,10 +17,15 @@ export function db() {
   }));
 }
 
-export async function readHub() {
+export async function readHub(transaction?: postgres.TransactionSql) {
+  if (transaction) return readSnapshot(transaction);
   return db().begin(
     "isolation level repeatable read read only",
-    async (sql) => {
+    readSnapshot,
+  );
+}
+
+async function readSnapshot(sql: postgres.TransactionSql): Promise<Hub> {
       const [[state], groups, tags, people, restaurants, accounts] = await Promise.all([
         sql`select revision::text from hub_state`,
         sql`select id,name from relation_groups order by position`,
@@ -28,7 +34,7 @@ export async function readHub() {
         array(select name from person_tags x join tags t on t.id=x.tag_id where x.person_id=p.id and kind='tags' order by t.position,t.id) tags,
         array(select name from person_tags x join tags t on t.id=x.tag_id where x.person_id=p.id and kind='sourceTags' order by t.position,t.id) as "sourceTags"
         from people p order by created_at desc`,
-        sql`select r.id,r.name,area,sub_location as "subLocation",rating,status,review,recommended_menu as "recommendedMenu",
+        sql<Omit<Restaurant, 'cuisineCategory'>[]>`select r.id,r.name,area,sub_location as "subLocation",rating,status,review,recommended_menu as "recommendedMenu",
         details,room_availability as "roomAvailability",created_at as "createdAt",updated_at as "updatedAt",
         array(select name from restaurant_tags x join tags t on t.id=x.tag_id where x.restaurant_id=r.id order by kind,t.position,t.id) cuisines
         from restaurants r order by created_at desc`,
@@ -58,11 +64,9 @@ export async function readHub() {
           cuisineCategory: r.cuisines[0],
         })),
       };
-    },
-  );
 }
 
-export async function writeHub(h: Hub) {
+export async function writeHub(h: Hub, transaction?: postgres.TransactionSql) {
   validateBackup(h);
   if (h.version !== 1 || !h.categories.length || !h.personTags.relationGroups)
     throw Error();
@@ -98,7 +102,7 @@ export async function writeHub(h: Hub) {
   )
     throw Error();
 
-  return db().begin(async (sql) => {
+  async function save(sql: postgres.TransactionSql) {
     const [row] =
       await sql`update hub_state set revision=revision+1 where revision=${h.revision} returning revision::text`;
     if (!row) return null;
@@ -138,5 +142,6 @@ export async function writeHub(h: Hub) {
       (t.kind='categories' and v->>'cuisineCategory'=t.name) or (t.kind='cuisines' and v->>'cuisineCategory'<>t.name and (v->'cuisines') ? t.name)
     ) s on x.restaurant_id=s.rid and x.tag_id=s.tid when not matched then insert values(s.rid,s.tid) when not matched by source then delete`;
     return row.revision as string;
-  });
+  }
+  return transaction ? save(transaction) : db().begin(save);
 }

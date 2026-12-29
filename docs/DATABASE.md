@@ -4,14 +4,16 @@ db/001-hub.sql은 빈 DB 초기화용이며 db/002-settings.sql은 태그 순서
 
 | 테이블 | 내용 |
 | --- | --- |
-| notes | 개인 메모·링크·할 일은 db/012-notes.sql로 관리한다. 사람·식당 백업과 별도이며 version으로 동시 수정을 확인한다. |
-| schedules, calendar_connection | 일정·만남 메모, 암호화된 캘린더 연결 정보. db/011-schedule.sql을 사용하며 기존 사람·식당 백업 범위와 별도다. |
+| notes | 개인 메모·링크·할 일은 db/012-notes.sql로 관리한다. 전체 백업 또는 노트 단독 백업에 포함하며 version으로 동시 수정을 확인한다. |
+| schedules, calendar_connection | 일정·만남 메모, 암호화된 캘린더 연결 정보. db/011-schedule.sql을 사용하며 일정 데이터만 백업한다. |
 | people | id, 이름, 정규화된 phone_keys, profile, birthday, last_met, notes, 생성·수정 시각 |
 | relation_groups, tags | 관계 대분류와 태그 목록. tags는 관계, sourceTags는 출처, areas·categories·cuisines는 식당 분류 |
 | person_tags, restaurant_tags | 각 레코드와 태그 연결 |
 | restaurants | 위치, 평가, 방문 상태, 추천 메뉴, details 등 |
 | dining_visits, visit_people | 방문과 동행자용 스키마. 사용 범위는 저장 코드에서 확인 |
 | hub_state, hub_password | 전체 revision과 비밀번호 설정 |
+
+v3 JSON은 hub(기존 v2 사람·식당 및 분류), notes, schedules 중 선택한 부분만 담는다. v1·v2 JSON 및 기존 CSV는 해당 자료만 복원한다. 비밀번호와 연결 토큰은 제외한다. 복원 직전 파일은 브라우저로 내려받는다. 노트·일정은 추가 및 명시적으로 선택한 충돌만 갱신하므로 복원 후 추가된 기록은 별도로 정리한다.
 
 profile은 phoneNumbers, phoneLabels, emails, contact, company, jobTitle을 저장한다. writeHub가 JSON을 다시 구성하므로 필드 추가 시 읽기·쓰기·백업·복원을 함께 점검한다.
 

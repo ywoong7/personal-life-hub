@@ -11,7 +11,7 @@
 | 연락처 백업 | src/app/people/contact-backup.tsx |
 | 식당 목록·상세·편집 | src/app/restaurants/의 restaurants-screen.tsx, restaurant-details.tsx, restaurant-form.tsx |
 | 식당 분류 | src/app/restaurants/food-manager.tsx |
-| 백업·복원 | src/app/backup/backup-screen.tsx, src/lib/data/backup.ts |
+| 백업·복원 | src/app/backup, src/app/api/backup/route.ts, src/lib/data/archive.ts, src/lib/data/backup.ts |
 | 로그인·설정 | src/app/login/page.tsx, src/app/settings/page.tsx, src/lib/auth.ts |
 | 공통 저장 | src/lib/data/index.ts → src/app/api/hub/route.ts → src/lib/data/database.ts |
 

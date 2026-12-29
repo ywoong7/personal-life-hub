@@ -1,16 +1,12 @@
 import {authenticated,sameOrigin} from "@/lib/auth"
 import {db} from "@/lib/data/database"
-import {kinds,seoul,type Schedule} from "@/lib/schedule"
+import {seoul,validSchedule,type Schedule} from "@/lib/schedule"
 import {koreanHolidaysForMonth} from "@/lib/korean-holidays"
 import {CalendarAuthorizationRequired,CalendarConflict,readGoogle,syncGoogle,writeGoogle} from "./google"
 
+import { storedSchedule } from "@/lib/data/stored-schedule"
+
 let ready:Promise<void>|undefined
-// Earlier writes stored a JSON string inside JSONB. Preserve the original data and version.
-function storedSchedule(row:{data:unknown,version:number}):Schedule{
-  const data=typeof row.data==="string"?JSON.parse(row.data):row.data
-  if(typeof data?.start!=="string"||typeof data?.end!=="string")throw Error("Invalid schedule")
-  return {...data,version:row.version}
-}
 async function prepare(){
   if(!ready)ready=db().begin(async sql=>{
     await sql`create table if not exists calendar_connection(singleton boolean primary key default true check(singleton),refresh_token text not null)`
@@ -52,14 +48,7 @@ export async function PUT(req:Request){
   await prepare()
   const input:Schedule=await req.json()
   const {title,start,end,allDay,cancelled,kind,people,memo,personal,version,id}=input
-  const validDate=(date:string)=>typeof date==="string" && /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(date) && Number.isFinite(Date.parse(date+"Z")) && new Date(date+"Z").toISOString().slice(0,16)===date
-  if(typeof id!=="string" || !/^(google:[a-zA-Z0-9_-]+|[a-f0-9-]{36})$/.test(id) ||
-    !Number.isInteger(version) || version<0 || typeof title!=="string" || !title.trim() ||
-    !validDate(start) || !validDate(end) || start>=end || typeof allDay!=="boolean" ||
-    typeof cancelled!=="boolean" || (kind!==""&&!kinds.includes(kind)) ||
-    !Array.isArray(people) || !people.every(p=>typeof p==="string") ||
-    typeof memo!=="string" || !personal || Array.isArray(personal) || typeof personal!=="object" ||
-    !Object.values(personal).every(v=>typeof v==="string"))return new Response(null,{status:400})
+  if(!validSchedule(input))return new Response(null,{status:400})
   const deleting=input.removed===true
   const google=id.startsWith("google:")
   try{
@@ -71,7 +60,7 @@ export async function PUT(req:Request){
       const publish=!!connection&&!google&&!deleting&&!previous?.removed
       const target=publish?"google:lifehub"+id.replaceAll("-",""):id
       let event:Schedule={id:target,title:title.trim(),start,end,allDay,cancelled,kind,people,memo,personal,
-        google:google||publish,removed:deleting||!!previous?.removed,version}
+        attendeeNames:input.attendeeNames,google:google||publish,removed:deleting||!!previous?.removed,version}
       if(google){
         if(!connection||typeof input.etag!=="string"||!input.etag)throw new CalendarConflict()
         const old=previous??await readGoogle(connection.refresh_token,id)

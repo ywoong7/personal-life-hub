@@ -18,6 +18,31 @@ export type Schedule = {
   etag?:string
   readOnly?:boolean
   guests?:string[]
+  attendeeNames?:Record<string,string>
+}
+
+function date(value: string) {
+  return typeof value === "string" && /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(value) &&
+    Number.isFinite(Date.parse(value+"Z")) && new Date(value+"Z").toISOString().slice(0,16) === value;
+}
+
+export function dictionary(value: unknown) {
+  return !!value && typeof value === "object" && !Array.isArray(value) &&
+    Object.entries(value).every(([key, text]) => !!key && typeof text === "string");
+}
+
+export function validSchedule(event: Schedule) {
+  return event && typeof event.id === "string" &&
+    /^(google:[a-zA-Z0-9_-]+|[a-f0-9-]{36})$/.test(event.id) &&
+    event.google === event.id.startsWith("google:") &&
+    Number.isSafeInteger(event.version) && event.version >= 0 &&
+    typeof event.title === "string" && !!event.title.trim() &&
+    date(event.start) && date(event.end) && event.start < event.end &&
+    [event.allDay, event.removed, event.cancelled].every(v => typeof v === "boolean") &&
+    (event.kind === "" || kinds.includes(event.kind)) &&
+    Array.isArray(event.people) && event.people.every(id => typeof id === "string" && !!id) &&
+    typeof event.memo === "string" && dictionary(event.personal) &&
+    (event.attendeeNames === undefined || dictionary(event.attendeeNames));
 }
 
 export function newSchedule(date: string, content = ""): Schedule {

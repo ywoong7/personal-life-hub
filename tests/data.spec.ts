@@ -3,6 +3,9 @@ import { migratePerson, migrateRestaurant } from "../src/lib/data/migrations";
 import { findPhoneMatches, normalizePhone } from "../src/lib/contacts";
 import { exportPeopleCsv, parsePeopleCsv, exportPeopleVCard, planPeopleImport } from "../src/lib/contact-backup";
 import { createLocalRepository } from "../src/lib/data/local-storage";
+import { mockPeople, mockRestaurants } from "../src/lib/data/mock";
+import { available, compare, noteFields, parseArchive, restoredEvent, selectArchive, type Archive } from "../src/lib/data/archive";
+import { newSchedule } from "../src/lib/schedule";
 import type { Person } from "../src/types/entities";
 
 const stamp = "2025-01-01T00:00:00.000Z";
@@ -140,18 +143,18 @@ test("생일: 양력/음력/윤달, 연도 없이 보존 및 기존 CSV 호환",
 });
 
 test("식당: 이전 기록을 유지하고 새 브라우저에 예시 데이터만 생성",async()=>{
-  const {repositories}=await import("../src/lib/data");
+  const restaurants=createLocalRepository("restaurants",mockRestaurants,migrateRestaurant);
   const map=new Map<string,string>([["lifehub:v1:restaurants",JSON.stringify([{...oldRestaurant,location:"천안 불당"}])]]);
   const previous=Object.getOwnPropertyDescriptor(globalThis,"window");
   Object.defineProperty(globalThis,"window",{configurable:true,value:{localStorage:{getItem:(key:string)=>map.get(key)??null,setItem:(key:string,value:string)=>map.set(key,value)}}});
   try {
-    const original=await repositories.restaurants.list();
+    const original=await restaurants.list();
     expect(original).toHaveLength(1);
     expect(original[0]).toMatchObject({area:"천안",subLocation:"불당",review:"평가"});
-    await repositories.restaurants.remove("a");
-    expect(await repositories.restaurants.list()).toEqual([]);
+    await restaurants.remove("a");
+    expect(await restaurants.list()).toEqual([]);
     map.clear();
-    expect(await repositories.restaurants.list()).toHaveLength(6);
+    expect(await restaurants.list()).toHaveLength(6);
   } finally {
     if(previous)Object.defineProperty(globalThis,"window",previous);
     else Reflect.deleteProperty(globalThis,"window");
@@ -162,6 +165,8 @@ test("통합 백업: 연락처·식당 상세·미사용 태그·음력 생일 �
   const {readBackup,parseBackup,restoreBackup}=await import("../src/lib/data/backup");
   const map=new Map<string,string>();
   const storage={getItem:(k:string)=>map.get(k)??null,setItem:(k:string,v:string)=>{map.set(k,v);},removeItem:(k:string)=>{map.delete(k);}};
+  storage.setItem("lifehub:v1:people",JSON.stringify(mockPeople()));
+  storage.setItem("lifehub:v1:restaurants",JSON.stringify(mockRestaurants()));
   const b=readBackup(storage);
   b.people[0].birthday={calendar:"lunar",year:null,month:6,day:30,leapMonth:true};
   b.restaurants[0].details.featureNotes="테스트 상세";
@@ -184,6 +189,8 @@ test("통합 백업: 반복 병합 중복 방지, 기존 식당 보존, 실패�
   const {readBackup,restoreBackup}=await import("../src/lib/data/backup");
   const map=new Map<string,string>();
   const storage={getItem:(k:string)=>map.get(k)??null,setItem:(k:string,v:string)=>{map.set(k,v);},removeItem:(k:string)=>{map.delete(k);}};
+  storage.setItem("lifehub:v1:people",JSON.stringify(mockPeople()));
+  storage.setItem("lifehub:v1:restaurants",JSON.stringify(mockRestaurants()));
   const b=readBackup(storage);
   restoreBackup(b,"replace",storage);
   const changed={...b,people:[{...b.people[0],notes:[{id:"new",date:"2025-06-01",text:"새 만남"}]}],restaurants:[{...b.restaurants[0],review:"다른 평가"}],personTags:{tags:["추가 예시 태그"],sourceTags:[]}};
@@ -278,4 +285,28 @@ test("개별 백업: 사람/식당만 파일에 포함하고 반대쪽 저장소
   restoreBackup(restaurants,"replace",storage);
   const csv=exportRestaurantCsv(original.restaurants);
   expect(parseRestaurantCsv(csv,stamp)).toEqual(original.restaurants.map(r=>({...r,createdAt:stamp,updatedAt:stamp})));
+});
+
+
+test("전체 백업에서 필요한 항목만 선택하고 구버전 파일의 범위를 유지한다",()=>{
+  const hub = {format:"lifehub-backup" as const,version:1 as const,exportedAt:stamp,
+    people:[],restaurants:[],personTags:{tags:[],sourceTags:[]}};
+  const file:Archive = {format:"lifehub-backup",version:3,exportedAt:stamp,hub,notes:[],schedules:[]};
+  expect(available(parseArchive(JSON.stringify(hub)))).toEqual(["people","restaurants"]);
+  for(const key of ["notes","schedules","people","restaurants"] as const){
+    const selected=selectArchive(file,key);
+    expect(available(parseArchive(JSON.stringify(selected)))).toEqual([key]);
+  }
+  expect(()=>parseArchive(JSON.stringify({...file,notes:[{}]}))).toThrow();
+});
+
+test("노트는 같은 ID의 상태 변경을 충돌로 구분하고 Google 일정은 현재 시간을 유지한다",()=>{
+  const note = {id:crypto.randomUUID(),kind:"todo" as const,content:"갱신",due:"2027-01-01",
+    pinned:true,done:false,tags:["행정"],version:1,createdAt:stamp,updatedAt:stamp};
+  expect(compare([note],[{...note,version:2}],noteFields).duplicates).toBe(1);
+  expect(compare([note],[{...note,done:true}],noteFields).conflicts).toHaveLength(1);
+  const event = {...newSchedule("2025-01-01","기록"),google:true,id:"google:example",memo:"원본"};
+  const current = {...event,title:"변경",start:"2025-01-02T10:00",end:"2025-01-02T11:00",memo:"현재",etag:"latest"};
+  expect(restoredEvent(event,current)).toEqual({...current,memo:"원본"});
+  expect(restoredEvent(event).removed).toBe(true);
 });

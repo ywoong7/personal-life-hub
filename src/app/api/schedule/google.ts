@@ -36,6 +36,7 @@ function merge(item:Event,old?:Schedule):Schedule {
     start:allDay?item.start.date+"T00:00":seoul(item.start.dateTime!),
     end:allDay?item.end.date+"T00:00":seoul(item.end.dateTime!),
     cancelled:old?.cancelled??false,kind:old?.kind??"",people:old?.people??[],
+    ...(old?.attendeeNames ? {attendeeNames:old.attendeeNames} : {}),
     memo:old?.memo??"",personal:old?.personal??{},version:old?.version??0
   }
 }
