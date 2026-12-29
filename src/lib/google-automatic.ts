@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { db } from "./data/database";
-import { configuration, sources } from "./google-contacts";
+import { configuration, validSource } from "./google-contacts";
 import { review, insertPerson, assignSource } from "./google-links";
 import { syncView, saveField } from "./google-sync";
 import { contactBaseline, decideChanges } from "./contact-changes";
@@ -12,7 +12,7 @@ type Review = Awaited<ReturnType<typeof review>>;
 export async function setAutomatic(form: FormData) {
   const account = String(form.get("source") ?? "기본");
   const action = form.get("automatic");
-  if (!sources.includes(account) || (action !== "off" && action !== "on")) return "blocked";
+  if (!validSource(account) || (action !== "off" && action !== "on")) return "blocked";
   const result = await db()`update google_contacts_connection set auto_paused=${action === "off"} where source_name=${account}`;
   return result.count ? action : "blocked";
 }

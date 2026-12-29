@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
 import { authenticated, equal, key, sameOrigin } from "@/lib/auth";
-import { authorization, configuration, connect, connection, disconnect, sources } from "@/lib/google-contacts";
+import { authorization, configuration, connect, connection, disconnect, validSource } from "@/lib/google-contacts";
 
 const stateCookie = "lifehub_google_state";
 function finish(request: Request, status: string, source = "기본") {
@@ -21,8 +21,8 @@ export async function POST(request: Request) {
   const config = configuration();
   if (!config || new URL(config.redirect_uri).origin !== request.headers.get("origin")) return finish(request, "setup");
   const form = await request.formData();
-  const source = String(form.get("source") ?? "기본");
-  if (!sources.includes(source)) return finish(request,"failed");
+  const source = String(form.get("source") ?? "기본").trim();
+  if (!validSource(source)) return finish(request,"failed");
   try {
     const action = form.get("action");
     const row = await connection(source);
@@ -32,7 +32,7 @@ export async function POST(request: Request) {
     }
     const upgrade = action === "upgrade";
     if (upgrade ? !row : action !== "connect" || row) return finish(request, "exists", source);
-    const state = [sources.indexOf(source), upgrade ? "write" : "connect", randomBytes(32).toString("hex")].join("-");
+    const state = [Buffer.from(source).toString("base64url"), upgrade ? "write" : "connect", randomBytes(32).toString("hex")].join(".");
     (await cookies()).set(stateCookie, await sessionState(state), {
       httpOnly: true, sameSite: "lax", secure: config.redirect_uri.startsWith("https:"),
       path: "/api/google-contacts", maxAge: 600,
@@ -51,11 +51,11 @@ export async function GET(request: Request) {
   const expected = jar.get(stateCookie)?.value;
   if (!state || !expected || !equal(expected, await sessionState(state))) return finish(request, "expired");
   jar.set(stateCookie, "", { path: "/api/google-contacts", maxAge: 0 });
-  const [index, action] = state.split("-");
-  const source = sources[Number(index)];
+  const [encoded, action] = state.split(".");
+  const source = Buffer.from(encoded, "base64url").toString("utf8");
   const config = configuration();
   const code = params.get("code");
-  if (!config || !source || !code || params.has("error")) return finish(request, "cancelled", source);
+  if (!config || !validSource(source) || !code || params.has("error")) return finish(request, "cancelled", source);
   try {
     return finish(request, await connect(config, code, action === "write", source), source);
   } catch {

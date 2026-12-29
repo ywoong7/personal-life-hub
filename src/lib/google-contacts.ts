@@ -1,5 +1,6 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { db } from "./data/database";
+import { DEFAULT_SOURCES } from "./contacts";
 
 export const writeScope = "https://www.googleapis.com/auth/contacts";
 const scope = "https://www.googleapis.com/auth/contacts.readonly";
@@ -63,11 +64,21 @@ export async function readGoogle(url: string, accessToken: string) {
   return response.json();
 }
 
-export const sources: readonly string[] = ["기본", "부동산", "제네바", "두바이"];
+
+
+export function validSource(source:string) {
+  return source.trim() === source && source.length > 0 && source.length <= 40 &&
+    !/[\x00-\x1f\x7f]/.test(source) && !["모든 계정","출처 미지정","__lifehub_untagged__"].includes(source);
+}
+
+export async function accountSources() {
+  const rows = await db()`select source_name from google_contacts_connection order by source_name`;
+  return [...new Set([...DEFAULT_SOURCES, ...rows.map(r => String(r.source_name))])];
+}
 type Connection = { account_email:string; encrypted_token:string; auto_paused:boolean; source_name:string; sync_error:boolean; last_checked:Date|null };
 
 export async function connection(source = "기본") {
-  if (!sources.includes(source)) return;
+  if (!validSource(source)) return;
   const [row] = await db()`select account_email, encrypted_token, auto_paused, source_name, sync_error, last_checked
     from google_contacts_connection where source_name=${source}`;
   return row as Connection | undefined;
@@ -84,7 +95,7 @@ export async function connect(config: Config, code: string, upgrade = false, sou
   const token = await exchange(config, { code, grant_type: "authorization_code", redirect_uri: config.redirect_uri });
   const profile = await readGoogle("https://openidconnect.googleapis.com/v1/userinfo", token.access_token);
   const email = profile.email?.trim().toLowerCase();
-  if (!sources.includes(source) || !email || !profile.email_verified || (source === "기본") !== (email === config.email)) return "account";
+  if (!validSource(source) || !email || !profile.email_verified || (source === "기본") !== (email === config.email)) return "account";
   if (!token.refresh_token || !token.scope?.split(" ").includes(upgrade || source !== "기본" ? writeScope : scope)) return "permission";
   const encrypted = encrypt({...config,email}, token.refresh_token);
   if (upgrade) {
@@ -92,9 +103,14 @@ export async function connect(config: Config, code: string, upgrade = false, sou
       where account_email=${email} and source_name=${source}`;
     return result.count ? "upgraded" : "account";
   }
-  const result = await db()`insert into google_contacts_connection (account_email, encrypted_token, source_name, auto_paused, singleton)
-    values (${email}, ${encrypted}, ${source}, true, ${source === "기본" ? true : null}) on conflict do nothing`;
-  return result.count ? "connected" : "exists";
+  return db().begin(async sql => {
+    const result = await sql`insert into google_contacts_connection (account_email, encrypted_token, source_name, auto_paused, singleton)
+      values (${email}, ${encrypted}, ${source}, true, ${source === "기본" ? true : null}) on conflict do nothing`;
+    if (!result.count) return "exists";
+    await sql`update hub_state set revision=revision+1`;
+    await sql`insert into tags(kind,name) values ('sourceTags',${source}) on conflict (kind,name) do nothing`;
+    return "connected";
+  });
 }
 
 export async function disconnect(source:string) {
@@ -107,7 +123,15 @@ export async function disconnect(source:string) {
   if (!response.ok && (response.status !== 400 || (await response.json()).error !== "invalid_token")) {
     throw Error("revoke");
   }
-  await db()`delete from google_contacts_connection where encrypted_token = ${row.encrypted_token}`;
+  await db().begin(async sql => {
+    const result = await sql`delete from google_contacts_connection where account_email=${row.account_email} and encrypted_token = ${row.encrypted_token}`;
+    if (!result.count) throw Error("changed");
+    await sql`update hub_state set revision=revision+1`;
+    if (!(DEFAULT_SOURCES as readonly string[]).includes(source)) {
+      await sql`delete from tags t where t.kind='sourceTags' and t.name=${source}
+        and not exists(select 1 from person_tags where tag_id=t.id)`;
+    }
+  });
 }
 
 export type Contact = {

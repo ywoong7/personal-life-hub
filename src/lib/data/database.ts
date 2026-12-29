@@ -1,5 +1,5 @@
 import postgres from "postgres";
-import { normalizePhone } from "@/lib/contacts";
+import { DEFAULT_SOURCES, normalizePhone } from "@/lib/contacts";
 import type { Hub } from "./hub";
 import { validateBackup } from "./backup";
 import { relationGroups } from "../person-tags";
@@ -20,7 +20,7 @@ export async function readHub() {
   return db().begin(
     "isolation level repeatable read read only",
     async (sql) => {
-      const [[state], groups, tags, people, restaurants] = await Promise.all([
+      const [[state], groups, tags, people, restaurants, accounts] = await Promise.all([
         sql`select revision::text from hub_state`,
         sql`select id,name from relation_groups order by position`,
         sql`select kind,name,group_id from tags order by position,id`,
@@ -32,6 +32,7 @@ export async function readHub() {
         details,room_availability as "roomAvailability",created_at as "createdAt",updated_at as "updatedAt",
         array(select name from restaurant_tags x join tags t on t.id=x.tag_id where x.restaurant_id=r.id order by kind,t.position,t.id) cuisines
         from restaurants r order by created_at desc`,
+        sql`select source_name from google_contacts_connection order by source_name`,
       ]);
       const names = (kind: string) =>
         tags.filter((t) => t.kind === kind).map((t) => t.name);
@@ -45,7 +46,7 @@ export async function readHub() {
         cuisines: names("cuisines"),
         personTags: {
           tags: names("tags"),
-          sourceTags: names("sourceTags"),
+          sourceTags: [...new Set([...DEFAULT_SOURCES, ...accounts.map(a => String(a.source_name)), ...names("sourceTags")])],
           relationGroups: groups.map((g) => ({
             ...g,
             tags: tags.filter((t) => t.group_id === g.id).map((t) => t.name),

@@ -71,7 +71,7 @@ export function PeopleScreen() {
   const chooseGroup=(value:string)=>{setGroupId(value);setTag("");};
   const sources = catalog.sourceTags;
   const ungrouped = items.some(person=>!person.tags.length);
-  const noSource = items.some(person=>!person.sourceTags.length);
+
   const visible = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase();
     return items.filter(person => matchesRelationGroup(person,catalog,groupId) && matchesPersonTag(person,"tags",tag) && matchesPersonTag(person,"sourceTags",source) && [person.name,...person.phoneNumbers.map(n=>n.replace(/[^0-9]/g,"")), ...person.tags, ...person.sourceTags, person.contact, ...person.phoneNumbers, ...person.emails, person.company, person.jobTitle, person.birthday?displayBirthday(person.birthday):"", ...person.notes.map(n=>n.text)].join(" ").toLocaleLowerCase().includes(needle))
@@ -104,7 +104,7 @@ export function PeopleScreen() {
   }
   return <section className="mx-auto max-w-[1440px] space-y-6 px-4 py-6 sm:px-7 sm:py-9 lg:space-y-8 lg:px-10 lg:py-11">
     <PageHeader title="사람 관리" description="소중한 사람과의 만남을 기록하세요." action="사람 추가" onAdd={openAdd} disabled={!loaded || !!loadError}/>
-    <Link href="/people/google" className="secondary-button">Google 연락처</Link>
+    <Link href="/people/google" className="secondary-button">Google 연락처 · 계정 관리</Link>
     <StatTiles stats={[{ label: "등록 인원", value: items.length, icon: UsersRound }, { label: "최근 30일 만남", value: items.filter(person => person.lastMet && person.lastMet >= daysAgo(30) && person.lastMet <= localDate()).length, icon: CalendarDays }, { label: "그룹 태그", value: catalog.tags.length, icon: Tag }]}/>
     <div className="space-y-3">
       <div className="grid gap-2.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
@@ -119,7 +119,7 @@ export function PeopleScreen() {
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:flex"><select aria-label="그룹 태그 필터" className="filter-field min-w-0" value={tag} onChange={e => setTag(e.target.value)}>
           <option value="">소분류 태그</option>{(groupId===OTHER_GROUP||(!groupId&&(ungrouped||tag===UNTAGGED)))&&<option value={UNTAGGED}>미분류</option>}{tag && tag!==UNTAGGED && !tags.includes(tag) && <option value={tag}>{tag}</option>}{tags.map(t => <option key={t} value={t}>{t}</option>)}
         </select>
-        <select aria-label="출처 태그 필터" className="filter-field min-w-0" value={source} onChange={e=>setSource(e.target.value)}><option value="">모든 계정</option>{source&&source!==UNTAGGED&&!sources.includes(source)&&<option>{source}</option>}{sources.map(value=><option key={value}>{value}</option>)}{(noSource||source===UNTAGGED)&&<option value={UNTAGGED}>출처 미지정</option>}</select>
+        <select aria-label="계정별 연락처 필터" className="filter-field min-w-0" value={source} onChange={e=>setSource(e.target.value)}><option value="">모든 계정</option>{source&&source!==UNTAGGED&&!sources.includes(source)&&<option>{source}</option>}{sources.map(value=><option key={value}>{value}</option>)}<option value={UNTAGGED}>출처 미지정</option></select>
         <select aria-label="정렬" className="filter-field col-span-2 min-w-0 sm:col-span-1" value={sort} onChange={e => setSort(e.target.value)}><option value="recent">최근 만남순</option><option value="name">이름순</option><option value="updated">최근 수정순</option></select></div>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
