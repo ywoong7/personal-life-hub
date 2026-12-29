@@ -138,6 +138,10 @@ export function ScheduleScreen({initialDate,connectionFailed}:{initialDate:strin
           return <button key={day} aria-pressed={date===day} aria-label={day+" 일정 "+entries.length+"개"+(birthdaysToday.length?" 생일":"")+(holiday?" "+holiday:"")} title={holiday} onClick={()=>choose(day)}
             className={"flex min-h-[76px] min-w-0 flex-col items-center gap-1 rounded-lg px-0.5 py-2 md:min-h-24 md:px-1 "+(date===day?"bg-brand-700 text-white":"hover:bg-canvas")}>
             <span className={dayColor((first+i)%7,holiday,date===day)+(day===now.slice(0,10)?" font-bold underline":"")}>{i+1}</span>
+            {holiday&&<span className={"w-full truncate text-xs font-semibold "+dayColor((first+i)%7,holiday,date===day)}>
+              <span className="md:hidden">{holiday.startsWith("대체공휴일")?"대체휴일":holiday}</span>
+              <span className="hidden md:inline">{holiday}</span>
+            </span>}
             {total>0&&<>
               <span className="w-full truncate text-xs md:hidden">{firstEvent?.kind||title}</span>
               <span className="hidden w-full text-xs md:block">
