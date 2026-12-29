@@ -49,6 +49,7 @@ export function PersonForm({ person, people, catalog, onClose, onSave }: { perso
     if (dictation.listening) { setError("음성 입력을 먼저 종료한 후 저장해 주세요."); return; }
     const tagList = splitTags(tags);
     const sourceTags = splitTags(sources);
+    if (!person && sourceTags.length !== 1) { setError("Google 계정을 하나 선택해 주세요."); return; }
     if (!name.trim()) { setError("이름을 입력해 주세요."); return; }
     if ([...tagList,...sourceTags].includes(UNTAGGED)) { setError("다른 태그 이름을 사용해 주세요."); return; }
     if (draft.trim() && !noteDate) { setError("새 메모의 날짜를 입력해 주세요."); return; }
@@ -77,10 +78,12 @@ export function PersonForm({ person, people, catalog, onClose, onSave }: { perso
           {relationGroups(catalog).map(group=><div key={group.id} className="w-full rounded-lg border border-line p-2"><p className="mb-1 text-xs font-semibold text-muted">{group.name}</p><div className="flex flex-wrap gap-1.5">{group.tags.map(tag => <button key={tag} type="button" aria-pressed={splitTags(tags).includes(tag)} onClick={() => setTags(current => toggleTag(current, tag))} className={`min-h-10 rounded-lg px-3 text-xs font-semibold ${splitTags(tags).includes(tag) ? "bg-brand-100 text-brand-700" : "bg-canvas text-muted"}`}>{tag}</button>)}</div></div>)}
         </div><p className="mt-1.5 text-xs text-muted">목록에서 선택하거나 쉼표로 새 태그를 직접 입력할 수 있어요.</p>
       </div>
-      <div><label htmlFor="person-sources" className="label">출처 / 계정 태그</label>
-        <input id="person-sources" maxLength={2000} className="field" value={sources} onChange={e => setSources(e.target.value)} placeholder="기본, 해외파견"/>
-        <div className="mt-2 flex flex-wrap gap-1.5">{catalog.sourceTags.map(tag => <button key={tag} type="button" aria-pressed={splitTags(sources).includes(tag)} onClick={() => setSources(current => toggleTag(current, tag))} className={`min-h-10 rounded-lg px-3 text-xs font-semibold ${splitTags(sources).includes(tag) ? "bg-brand-100 text-brand-700" : "bg-canvas text-muted"}`}>{tag}</button>)}</div>
-        <p className="mt-1.5 text-xs text-muted">여러 계정에 속하는 사람은 쉼표로 함께 등록하세요. 태그 없이 저장할 수도 있어요.</p>
+      <div><label htmlFor="person-sources" className="label">Google 계정</label>
+        <select id="person-sources" className="field" value={sources} disabled={!!person} required onChange={e=>setSources(e.target.value)}>
+          <option value="">계정 선택</option>
+          {catalog.sourceTags.map(tag => <option key={tag} value={tag}>{tag}</option>)}
+        </select>
+        <p className="mt-1.5 text-xs text-muted">{person ? "연결된 계정으로 변경 사항을 보냅니다." : "선택한 계정에 새 연락처를 등록합니다."}</p>
       </div>
       <div className="space-y-2"><label htmlFor="person-phone" className="label">전화번호</label>
  {rows.map((row,i)=><div key={i} className="flex items-center gap-1.5">

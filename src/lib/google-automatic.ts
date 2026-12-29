@@ -1,6 +1,9 @@
+import { googleLabels, contactLabels, addLabels, assignLabels, hubLabels } from "./google-labels";
+import { syncLabels, labelChanges } from "./google-label-sync";
+
 import { randomUUID } from "node:crypto";
 import { db } from "./data/database";
-import { configuration, validSource } from "./google-contacts";
+import { accessToken, configuration, validSource } from "./google-contacts";
 import { review, insertPerson, assignSource } from "./google-links";
 import { syncView, saveField } from "./google-sync";
 import { contactBaseline, decideChanges } from "./contact-changes";
@@ -32,6 +35,10 @@ export function planDiscovery(data: Review) {
   const groups = compareContacts(data.contacts, data.hub.people);
   const excluded = new Set(data.groups.filter(g => g.category === "검토 필요").flatMap(g => g.google.map(p => p.id)));
   const candidates = [];
+  if (data.row.labels_enabled) {
+    return data.contacts.filter(c => data.byGoogle.has(c.resourceName) && !data.removed.has(c.resourceName))
+      .map(c => ({contact:{...fromGoogle(c),name:fromGoogle(c).name.trim() || "이름 미등록"}, personId:randomUUID(), create:true}));
+  }
   for (const group of groups) {
     const contact = group.google[0];
     if (!contact || !data.byGoogle.has(contact.id) || excluded.has(contact.id) || linked.has(contact.id) || data.removed.has(contact.id)) continue;
@@ -49,6 +56,8 @@ export function planDiscovery(data: Review) {
 
 async function discover(data: Review) {
   const candidates = planDiscovery(data);
+  const labels = data.row.labels_enabled ? await googleLabels((await accessToken(data.config, data.row.encrypted_token)).access_token) : [];
+  const raw = new Map(data.contacts.map(c=>[c.resourceName,c]));
   const hub = new Map(data.hub.people.map(p => [p.id, p]));
   const google = new Map(data.contacts.map(c => [c.resourceName, fromGoogle(c)]));
   const updates: {person_id:string;resource_name:string;baseline:Baseline;status:string}[] = [];
@@ -58,8 +67,10 @@ async function discover(data: Review) {
     const contact = google.get(link.resource_name);
     const base: Baseline = link.auto_baseline ?? {};
     const {next, decisions} = person && contact ? agreed(person, contact, base) : {next:base, decisions:[]};
+    const labelDiff = person && contact && data.row.labels_enabled ? labelChanges(hubLabels(person.tags,data.hub.personTags),contactLabels(raw.get(link.resource_name)!,labels),link.label_baseline) : null;
     const status = !contact || !person ? "missing" : decisions.some(d => d.decision !== "unchanged") ? "review" : "ok";
-    if (decisions.some(d => d.decision === "toGoogle" || d.decision === "toHub")) pending.push(link.person_id);
+    if (decisions.some(d => d.decision === "toGoogle" || d.decision === "toHub") ||
+      (labelDiff && (labelDiff.toHub.length || labelDiff.toGoogle.length || labelDiff.remove.length || labelDiff.review || link.label_baseline === null))) pending.push(link.person_id);
     updates.push({person_id:link.person_id, resource_name:link.resource_name, baseline:next, status});
   }
   const changed = await db().begin(async sql => {
@@ -69,11 +80,14 @@ async function discover(data: Review) {
     const [state] = await sql`select revision::text from hub_state for update`;
     if (state.revision !== data.hub.revision) throw Error("stale");
     if (candidates.length) await sql`update hub_state set revision=revision+1`;
+    if (data.row.labels_enabled && candidates.length) await addLabels(sql,labels.map(l=>l.name));
     for (const item of candidates) {
       if (item.create) await insertPerson(sql, item.personId, item.contact);
       await assignSource(sql, item.personId, data.row.source_name);
-      await sql`insert into google_contact_links (account_email,resource_name,person_id,auto_baseline,auto_status,auto_checked)
-        values (${data.row.account_email},${item.contact.id},${item.personId},${JSON.stringify(contactBaseline(item.contact))}::text::jsonb,'ok',now())`;
+      const names = contactLabels(raw.get(item.contact.id)!,labels);
+      await assignLabels(sql,item.personId,names);
+      await sql`insert into google_contact_links (account_email,resource_name,person_id,auto_baseline,auto_status,auto_checked,label_baseline)
+        values (${data.row.account_email},${item.contact.id},${item.personId},${JSON.stringify(contactBaseline(item.contact))}::text::jsonb,'ok',now(),${JSON.stringify(names)}::text::jsonb)`;
     }
     if (updates.length) await sql`update google_contact_links l set auto_baseline=u.baseline, auto_status=u.status, auto_checked=now()
       from jsonb_to_recordset(${JSON.stringify(updates)}::text::jsonb) as u(person_id text,resource_name text,baseline jsonb,status text)
@@ -105,6 +119,7 @@ async function reconcile(id: string, account: string, source:string) {
       auto_status=${status},auto_checked=now() where account_email=${account} and person_id=${id}
       and auto_baseline=${JSON.stringify(baseline)}::text::jsonb
       and exists(select 1 from hub_state where revision=${view.revision})`;
+    if (view.row.labels_enabled && await syncLabels(source,view.person,view.catalog,view.revision,view.contact.resourceName,view.labelBaseline)) changed = true;
     return changed;
   }
   return changed;

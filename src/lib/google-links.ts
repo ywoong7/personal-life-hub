@@ -10,7 +10,7 @@ export async function review(source = "기본") {
   const {config,row} = await accountConfig(source);
   const [contacts, hub, links, additions, removed, allLinks] = await Promise.all([
     allContacts(config, row.encrypted_token), readHub(),
-    db()`select resource_name, person_id, auto_baseline, auto_status from google_contact_links where account_email = ${config.email}`,
+    db()`select resource_name, person_id, auto_baseline, auto_status, label_baseline from google_contact_links where account_email = ${config.email}`,
     db()`select resource_name, fingerprint from google_contact_additions where account_email = ${config.email}`,
     db()`select resource_name from google_contact_removed where account_email = ${config.email}`,
     db()`select person_id from google_contact_links`,
@@ -40,7 +40,7 @@ export async function review(source = "기본") {
   const snapshot = createHash("sha256").update(JSON.stringify([
     config.email, hub.revision, groups.map(g => [g.google, g.hub]),
   ])).digest("hex");
-  return { contacts, hub, links, linkedHub, currentHub, groups, byGoogle, snapshot, row, removed: new Set(removed.map(r => r.resource_name)) };
+  return { config, contacts, hub, links, linkedHub, currentHub, groups, byGoogle, snapshot, row, removed: new Set(removed.map(r => r.resource_name)) };
 }
 
 export async function saveSelection(form: FormData) {
@@ -115,10 +115,11 @@ async function linkCandidates(data: Awaited<ReturnType<typeof review>>, count: F
   });
 }
 
-async function sendToGoogle(data: Awaited<ReturnType<typeof review>>, id: string) {
+export async function sendToGoogle(data: Awaited<ReturnType<typeof review>>, id: string, direct = false) {
   const candidate = data.groups.some(group => group.category === "허브 전용" && group.hub[0].id === id);
   const person: import("@/types/entities").Person | undefined = data.hub.people.find(p => p.id === id);
-  if (!candidate || !person?.name.trim()) return "invalid";
+  if (!person?.name.trim() || data.linkedHub.has(id) || (!direct && !candidate)) return "invalid";
+  if (direct && (data.row.auto_paused || person.sourceTags.length !== 1 || person.sourceTags[0] !== data.row.source_name)) return "blocked";
   const {config} = await accountConfig(data.row.source_name);
   if (!config || config.email !== data.row.account_email) return "stale";
   const token = await accessToken(config, data.row.encrypted_token);
@@ -126,7 +127,7 @@ async function sendToGoogle(data: Awaited<ReturnType<typeof review>>, id: string
   const birthday = person.birthday;
   const payload = {
     names: [{ givenName: person.name.trim() }],
-    phoneNumbers: uniquePhones(person.phoneNumbers).map(value => ({ value })),
+    phoneNumbers: uniquePhones(person.phoneNumbers).map(value => ({ value, type:person.phoneLabels?.[value] })),
     emailAddresses: person.emails.map(value => ({ value })),
     organizations: person.company || person.jobTitle ? [{ name: person.company, title: person.jobTitle }] : undefined,
     birthdays: birthday?.calendar === "solar" ? [{ date: {

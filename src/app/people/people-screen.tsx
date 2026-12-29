@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { CalendarDays, ContactRound, Tag, UsersRound, NotebookPen, Building2, Mail, Phone, Cake } from "lucide-react";
 import type { Person, PersonTagCatalog, PersonTagKind } from "@/types/entities";
-import { repositories, managePersonTag } from "@/lib/data";
+import { googlePerson, repositories, managePersonTag } from "@/lib/data";
 import { useCollection } from "@/lib/use-collection";
 import { daysAgo, displayDate, localDate } from "@/lib/dates";
 import { EmptyState, ErrorState, LoadingCards, PageHeader, SearchBox, StatTiles } from "@/components/page-ui";
@@ -98,7 +98,15 @@ export function PeopleScreen() {
   async function confirmDelete() {
     if (!deleting || busy) return;
     setBusy(true); setDeleteError("");
-    try { await remove(deleting.id); setDeleting(null); setMessage("기록을 삭제했습니다."); }
+    try {
+      if (deleting.sourceTags.length === 1) {
+        const result = await googlePerson("delete",deleting.id,deleting.sourceTags[0]);
+        if (result !== "deleted") {setDeleteError("Google 연결과 동기화 상태를 확인한 뒤 다시 시도해 주세요."); return;}
+        await reload();
+      } else if (!deleting.sourceTags.length) await remove(deleting.id);
+      else {setDeleteError("연결된 계정을 확인해 주세요."); return;}
+      setDeleting(null); setMessage("기록을 삭제했습니다.");
+    }
     catch { setDeleteError("삭제하지 못했습니다. 다시 시도해 주세요."); }
     finally { setBusy(false); }
   }
@@ -132,6 +140,6 @@ export function PeopleScreen() {
     </div>
     {form && <PersonForm person={form.person} people={items} catalog={catalog} onClose={() => setForm(null)} onSave={async (input, id) => { await save(input, id); reset(); setMessage(id ? "사람 정보를 수정했습니다." : "사람을 추가했습니다."); }}/>}
     {showTagManager && <TagManager people={items} catalog={catalog} onChange={updateTag} onFilter={filterByTag} onClose={()=>setShowTagManager(false)}/>}
-    {deleting && <ConfirmDelete name={deleting.name} onClose={() => setDeleting(null)} onConfirm={() => void confirmDelete()} busy={busy} error={deleteError}/>}
+    {deleting && <ConfirmDelete account={deleting.sourceTags[0]} name={deleting.name} onClose={() => setDeleting(null)} onConfirm={() => void confirmDelete()} busy={busy} error={deleteError}/>}
   </section>;
 }

@@ -25,10 +25,10 @@ export function Modal({ title, children, onClose, busy = false }: { title: strin
     </div>
   </dialog>;
 }
-export function ConfirmDelete({ name, onClose, onConfirm, busy, error }: { name: string; onClose: () => void; onConfirm: () => void; busy: boolean; error: string }) {
+export function ConfirmDelete({ name, onClose, onConfirm, busy, error, account }: { account?:string; name: string; onClose: () => void; onConfirm: () => void; busy: boolean; error: string }) {
   return <Modal title="기록 삭제" onClose={onClose} busy={busy}>
     <p className="break-words leading-relaxed"><strong>{name}</strong> 기록을 삭제할까요?</p>
-    <p className="mt-2 text-sm text-muted">삭제한 기록은 되돌릴 수 없습니다.</p>
+    <p className="mt-2 text-sm text-muted">{account ? account + " Google 연락처와 허브에서 함께 삭제합니다. 휴대폰에도 반영됩니다." : "삭제한 기록은 되돌릴 수 없습니다."}</p>
     {error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}
     <div className="mt-6 flex gap-2">
       <button type="button" autoFocus className="secondary-button flex-1" disabled={busy} onClick={onClose}>취소</button>

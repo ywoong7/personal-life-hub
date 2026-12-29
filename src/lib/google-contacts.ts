@@ -75,11 +75,11 @@ export async function accountSources() {
   const rows = await db()`select source_name from google_contacts_connection order by source_name`;
   return [...new Set([...DEFAULT_SOURCES, ...rows.map(r => String(r.source_name))])];
 }
-type Connection = { account_email:string; encrypted_token:string; auto_paused:boolean; source_name:string; sync_error:boolean; last_checked:Date|null };
+type Connection = { account_email:string; encrypted_token:string; auto_paused:boolean; source_name:string; sync_error:boolean; last_checked:Date|null; labels_enabled:boolean };
 
 export async function connection(source = "기본") {
   if (!validSource(source)) return;
-  const [row] = await db()`select account_email, encrypted_token, auto_paused, source_name, sync_error, last_checked
+  const [row] = await db()`select account_email, encrypted_token, auto_paused, source_name, sync_error, last_checked, labels_enabled
     from google_contacts_connection where source_name=${source}`;
   return row as Connection | undefined;
 }
@@ -136,6 +136,7 @@ export async function disconnect(source:string) {
 
 export type Contact = {
   resourceName: string;
+  memberships?: {contactGroupMembership?: {contactGroupResourceName:string}}[];
   metadata?: {sources?: {type:string;etag:string}[]};
   organizations?: {name?: string; title?: string; metadata?: {primary?: boolean}}[];
   birthdays?: {date?: {year?: number; month: number; day: number}; metadata?: {primary?: boolean}}[];
@@ -165,7 +166,7 @@ export async function preview(config: Config, encrypted: string, page: string) {
 export async function allContacts(config: Config, encrypted: string) {
   const {access_token: access} = await accessToken(config, encrypted);
   const params = new URLSearchParams({
-    personFields: "names,phoneNumbers,emailAddresses,organizations,birthdays",
+    personFields: "names,phoneNumbers,emailAddresses,organizations,birthdays,memberships",
     sources: "READ_SOURCE_TYPE_CONTACT", pageSize: "1000",
   });
   const contacts: Contact[] = [];

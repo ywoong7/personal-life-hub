@@ -48,7 +48,7 @@ export async function readHub() {
           tags: names("tags"),
           sourceTags: [...new Set([...DEFAULT_SOURCES, ...accounts.map(a => String(a.source_name)), ...names("sourceTags")])],
           relationGroups: groups.map((g) => ({
-            ...g,
+            id: String(g.id), name: String(g.name),
             tags: tags.filter((t) => t.group_id === g.id).map((t) => t.name),
           })),
         },

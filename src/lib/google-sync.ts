@@ -15,7 +15,7 @@ const mask = "metadata,names,phoneNumbers,emailAddresses,organizations,birthdays
 export async function syncView(id: string, account = "기본") {
   const {config,row} = await accountConfig(account);
   const [links, hub] = await Promise.all([
-    db()`select person_id,resource_name,auto_baseline,auto_status,auto_checked from google_contact_links where account_email=${config.email}`, readHub()
+    db()`select person_id,resource_name,auto_baseline,auto_status,auto_checked,label_baseline from google_contact_links where account_email=${config.email}`, readHub()
   ]);
   const people = hub.people.filter(p => links.some(l => l.person_id === p.id)).map(p => ({id:p.id,name:p.name, status:links.find(l => l.person_id === p.id)?.auto_status}));
   const person: import("@/types/entities").Person | undefined = hub.people.find(p => p.id === id);
@@ -46,7 +46,7 @@ export async function syncView(id: string, account = "기본") {
       ? union(field,person[field],google[field]).join(" · ") : undefined;
     return [{field,label:labels[field],left,right,combined,fromGoogle:!!left && !complex,toGoogle:!!right && !complex && (field !== "name" || !contact.names?.some(n => n.familyName || n.middleName || n.honorificPrefix || n.honorificSuffix) && (contact.names?.length ?? 0) <= 1)}];
   });
-  return { people, person, paused:row.auto_paused, automatic:link.auto_baseline, checked:link.auto_checked, google, contact, source, snapshot, differences, row, revision:hub.revision, url, token,
+  return { people, person, catalog:hub.personTags, labelBaseline:link.label_baseline, paused:row.auto_paused, automatic:link.auto_baseline, checked:link.auto_checked, google, contact, source, snapshot, differences, row, revision:hub.revision, url, token,
     writable: token.scope?.split(" ").includes(writeScope) === true };
 }
 

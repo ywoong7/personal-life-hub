@@ -40,6 +40,14 @@ export async function loadHub(): Promise<Hub> {
   return current ?? hub;
 }
 export const catalog = () => current.personTags;
+export async function googlePerson(action:"create"|"delete", id:string, source:string) {
+  const response = await fetch("/api/google-contacts/person", {
+    method:"POST", headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({action,id,source,revision:current.revision}),
+  });
+  if (!response.ok) throw Error("Google");
+  return (await response.json()).status as string;
+}
 export const food = (): FoodCatalog =>
   current ?? { areas: [], categories: [], cuisines: [] };
 async function edit<T>(fn: (draft: Hub) => T) {
@@ -95,6 +103,13 @@ function repository<T extends Person | Restaurant>(
           updatedAt: now,
         } as T;
         get(h).unshift(item);
+        return item;
+      }).then(async item => {
+        if ("phoneNumbers" in item && item.sourceTags.length === 1) {
+          const status = await googlePerson("create",item.id,item.sourceTags[0]).catch(() => "failed");
+          if (status !== "sent") alert("허브에 저장했지만 Google 등록을 확인하지 못했습니다. 계정 상태를 확인해 주세요.");
+          await loadHub();
+        }
         return item;
       });
     },

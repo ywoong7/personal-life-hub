@@ -80,8 +80,8 @@ export default async function GoogleContacts({
         </button>
       </form>}
       {data && <>
-        <Link href={"/people/google/compare"+query} prefetch={false} className="primary-button">연락처 정리 및 검토</Link>
-        <Link href={"/people/google/sync"+query} prefetch={false} className="secondary-button">연락처 동기화</Link>
+        {(summary?.pending > 0 || !row?.labels_enabled) && <Link href={"/people/google/compare"+query} prefetch={false} className="secondary-button">검토 필요 {summary?.pending ?? 0}건</Link>}
+        <Link href={"/people/google/sync"+query} prefetch={false} className="primary-button">연락처 동기화</Link>
         <h2 className="font-bold">현재 페이지 · {data.contacts.length}명</h2>
         <ul className="space-y-2">
           {data.contacts.map((person, index) => (
