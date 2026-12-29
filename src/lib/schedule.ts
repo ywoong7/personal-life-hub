@@ -20,6 +20,15 @@ export type Schedule = {
   guests?:string[]
 }
 
+export function newSchedule(date: string, content = ""): Schedule {
+  return {
+    id: crypto.randomUUID(), title: content.split("\n")[0].slice(0, 200),
+    start: date + "T12:00", end: date + "T13:00", allDay: false,
+    google: false, removed: false, cancelled: false, kind: "", people: [],
+    memo: content, personal: {}, version: 0,
+  };
+}
+
 export function suggestedPeople(event:Schedule,people:Person[]){
   const emails=new Set(event.guests?.map(email=>email.trim().toLowerCase()))
   return people.filter(p=>p.emails.some(email=>emails.has(email.trim().toLowerCase())))

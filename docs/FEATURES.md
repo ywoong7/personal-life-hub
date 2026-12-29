@@ -2,6 +2,7 @@
 
 | 기능 | 먼저 볼 파일 |
 | --- | --- |
+| 노트/할 일 | src/app/notes, src/app/api/notes/route.ts, src/lib/notes.ts |
 | 일정과 만남 | src/app/schedule, src/app/api/schedule, src/lib/schedule.ts |
 | 사람 목록·검색·필터 | src/app/people/people-screen.tsx |
 | 사람 입력·수정 | src/app/people/person-form.tsx, src/types/entities.ts |

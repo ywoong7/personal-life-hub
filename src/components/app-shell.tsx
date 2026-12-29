@@ -42,7 +42,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {navigation.map(({ href, title, icon: Icon }) => {
           const active = pathname.startsWith(href);
           return <Link key={href} href={href} aria-current={active ? "page" : undefined}
-            className={`flex min-h-14 flex-1 flex-col items-center justify-center gap-1 rounded-xl px-0.5 text-xs font-semibold ${active ? "text-brand-700" : "text-muted"}`}>
+            className={`flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl text-[10px] min-[390px]:text-xs font-semibold ${active ? "text-brand-700" : "text-muted"}`}>
             <span className={`grid h-8 w-12 place-items-center rounded-full ${active ? "bg-brand-50" : ""}`}><Icon size={22} /></span>{title}
           </Link>;
         })}

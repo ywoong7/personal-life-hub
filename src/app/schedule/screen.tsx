@@ -5,7 +5,7 @@ import {PageHeader} from "@/components/page-ui"
 import {useCollection} from "@/lib/use-collection"
 import {repositories} from "@/lib/data"
 import {displayBirthday} from "@/lib/birthdays"
-import {birthdays,type Schedule} from "@/lib/schedule"
+import {birthdays,newSchedule,type Schedule} from "@/lib/schedule"
 import {useSchedule} from "@/lib/use-schedule"
 import {Editor} from "./editor"
 
@@ -74,7 +74,7 @@ export function ScheduleScreen({initialDate,initialHolidays,connectionFailed}:{
   const hourOf=(event:Schedule,day:string)=>event.allDay||event.start.slice(0,10)<day?-1:Number(event.start.slice(11,13))
   const hours=weekly?[...new Set(week.flatMap(day=>onDay(day).map(event=>hourOf(event,day))))].sort((a,b)=>a-b):[]
   function add(){
-    setEditing({id:crypto.randomUUID(),title:"",start:date+"T12:00",end:date+"T13:00",allDay:false,google:false,removed:false,cancelled:false,kind:"",people:[],memo:"",personal:{},version:0})
+    setEditing(newSchedule(date))
   }
   return <section className={expanded?"fixed inset-0 z-40 overflow-y-auto bg-canvas p-2 pb-8":"mx-auto max-w-7xl space-y-4 p-3 sm:p-6"}>
     <div className={expanded?"hidden":"space-y-3"}>
