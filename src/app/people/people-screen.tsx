@@ -47,8 +47,8 @@ function PersonCard({ person, catalog, onEdit, onDelete }: { person: Person & {m
         </div>)}
       </details>}
       <div className="flex items-start gap-2.5"><NotebookPen size={17} className="mt-0.5 shrink-0 text-muted"/><div className="min-w-0 flex-1 space-y-2 text-muted">{person.notes.length ? <>
-        {person.notes.slice(0,2).map(note=><div key={note.id}><p className="text-xs font-semibold">{displayDate(note.date)}</p><p className="whitespace-pre-wrap break-words leading-relaxed">{note.text}</p></div>)}
-        {person.notes.length>2&&<details><summary className="cursor-pointer text-xs font-semibold text-brand-700">지난 기록 {person.notes.length-2}개 더 보기</summary><div className="mt-2 space-y-2">{person.notes.slice(2).map(note=><div key={note.id}><p className="text-xs font-semibold">{displayDate(note.date)}</p><p className="whitespace-pre-wrap break-words">{note.text}</p></div>)}</div></details>}
+        {person.notes.slice(0,2).map(note=><div key={note.id}><p className="text-xs font-semibold">{displayDate(note.date)}</p><p className="whitespace-pre-wrap break-words leading-relaxed">{note.text}</p>{note.original&&<details><summary className="cursor-pointer text-xs text-brand-700">원본 보기</summary><p className="whitespace-pre-wrap break-words">{note.original}</p></details>}</div>)}
+        {person.notes.length>2&&<details><summary className="cursor-pointer text-xs font-semibold text-brand-700">지난 기록 {person.notes.length-2}개 더 보기</summary><div className="mt-2 space-y-2">{person.notes.slice(2).map(note=><div key={note.id}><p className="text-xs font-semibold">{displayDate(note.date)}</p><p className="whitespace-pre-wrap break-words">{note.text}</p>{note.original&&<details><summary className="cursor-pointer text-xs text-brand-700">원본 보기</summary><p className="whitespace-pre-wrap break-words">{note.original}</p></details>}</div>)}</div></details>}
       </> : "메모 없음"}</div></div>
     </div>
     <div className="mt-auto pt-4"><div className="flex justify-end border-t border-line pt-2"><RecordActions name={person.name} onEdit={onEdit} onDelete={onDelete}/></div></div>

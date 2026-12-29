@@ -42,7 +42,8 @@ function validPerson(v: unknown): v is Person {
     (v.phoneLabels===undefined||(object(v.phoneLabels)&&Object.values(v.phoneLabels).every(x=>typeof x==="string"))) &&
     [v.tags,v.sourceTags,v.phoneNumbers,v.emails].every(strings) &&
     (v.birthday === null || isBirthday(v.birthday)) && (v.lastMet === null || date(v.lastMet)) &&
-    Array.isArray(v.notes) && v.notes.every(n => object(n) && nonempty(n.id) && date(n.date) && nonempty(n.text)) && uniqueIds(v.notes);
+    Array.isArray(v.notes) && v.notes.every(n => object(n) && nonempty(n.id) && date(n.date) && nonempty(n.text)
+      && (n.original === undefined || nonempty(n.original))) && uniqueIds(v.notes);
 }
 function validRestaurant(v: unknown): v is Restaurant {
   return object(v) && base(v) && stringFields(v, ["area","subLocation","review","recommendedMenu"]) &&

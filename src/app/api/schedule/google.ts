@@ -156,8 +156,9 @@ export async function syncGoogle(refresh_token:string,month:string,stored:Schedu
   const [year,m]=month.split("-").map(Number)
   const query=new URLSearchParams({
     singleEvents:"true",timeZone:"Asia/Seoul",maxResults:"2500",
-    timeMin:month+"-01T00:00:00+09:00",
-    timeMax:new Date(Date.UTC(year,m,1)).toISOString().slice(0,10)+"T00:00:00+09:00",
+    // Include the adjacent days of weeks that cross a month boundary.
+    timeMin:new Date(Date.UTC(year,m-1,1-6)).toISOString().slice(0,10)+"T00:00:00+09:00",
+    timeMax:new Date(Date.UTC(year,m,7)).toISOString().slice(0,10)+"T00:00:00+09:00",
     fields:"nextPageToken,items(id,summary,status,start,end,etag,organizer(self),attendees(email,self,responseStatus),attendeesOmitted,locked,eventType,extendedProperties)"
   })
   const results=new Map<string,Schedule>()

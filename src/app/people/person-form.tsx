@@ -1,5 +1,6 @@
 "use client";
-import { useState, type FormEvent } from "react";
+import { useState, useRef, type FormEvent } from "react";
+import { flushSync } from "react-dom";
 import { Mic, MicOff, Trash2 } from "lucide-react";
 import type { Person, PersonInput, PersonNote, PersonTagCatalog, Birthday, BirthdayCalendar } from "@/types/entities";
 import { Modal } from "@/components/dialog";
@@ -36,7 +37,60 @@ export function PersonForm({ person, people, catalog, onClose, onSave }: { perso
   const [noteDate, setNoteDate] = useState(localDate());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const dictation = useDictation(text => setDraft(current => [current.trimEnd(), text].filter(Boolean).join(" ").slice(0, 2000)));
+  const noteInput = useRef<HTMLTextAreaElement>(null);
+  const [original, setOriginal] = useState<string>();
+  const [preview, setPreview] = useState<string | null>(null);
+  const [summarizing, setSummarizing] = useState(false);
+  const [noteMessage, setNoteMessage] = useState("");
+  const dictation = useDictation(text => {
+    const input = noteInput.current;
+    if (!input) return;
+    const {selectionStart:start, selectionEnd:end, value} = input;
+    const before = value.slice(0,start), after = value.slice(end);
+    const prefix = before && !/\s$/.test(before) ? " " : "";
+    const suffix = after && !/^[\s,.!?]/.test(after) ? " " : "";
+    const insert = prefix + text + suffix;
+    if (before.length + insert.length + after.length > 2000) {
+      setNoteMessage("메모가 2,000자를 넘습니다. 남은 공간을 확인해 주세요.");
+      return;
+    }
+    setNoteMessage("");
+    flushSync(() => setDraft(before + insert + after));
+    input.focus({preventScroll:true});
+    const position = start + prefix.length + text.length;
+    input.setSelectionRange(position, position);
+  });
+
+  async function summarize() {
+    setSummarizing(true);
+    setNoteMessage("");
+    try {
+      const response = await fetch("/api/notes/summary", {
+        method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({text:draft})
+      });
+      const result = await response.json();
+      if (response.ok && typeof result.summary==="string") setPreview(result.summary);
+      else setNoteMessage(result.message ?? "요약을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.");
+    } catch {
+      setNoteMessage("요약을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.");
+    } finally {
+      setSummarizing(false);
+    }
+  }
+
+  function applySummary(replace:boolean) {
+    if (!preview?.trim()) return;
+    const next = replace ? preview.trim() : draft + "\n\n요약\n" + preview.trim();
+    if (next.length > 2000) {
+      setNoteMessage("2,000자를 넘습니다. 요약을 줄이거나 요약으로 교체해 주세요.");
+      return;
+    }
+    if (replace) setOriginal(original ?? draft);
+    setDraft(next);
+    setPreview(null);
+    setError("");
+    setNoteMessage("");
+  }
   const duplicates = findPhoneMatches(phones, people, person?.id);
 
   function toggleTag(raw: string, tag: string) {
@@ -46,12 +100,14 @@ export function PersonForm({ person, people, catalog, onClose, onSave }: { perso
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
+    if (summarizing || preview!==null) { setError("요약을 적용하거나 취소한 후 저장해 주세요."); return; }
     if (dictation.listening) { setError("음성 입력을 먼저 종료한 후 저장해 주세요."); return; }
     const tagList = splitTags(tags);
     const sourceTags = splitTags(sources);
     if (!person && sourceTags.length !== 1) { setError("Google 계정을 하나 선택해 주세요."); return; }
     if (!name.trim()) { setError("이름을 입력해 주세요."); return; }
     if ([...tagList,...sourceTags].includes(UNTAGGED)) { setError("다른 태그 이름을 사용해 주세요."); return; }
+    if (original && !draft.trim()) { setError("요약 내용을 입력하거나 원본을 복원해 주세요."); return; }
     if (draft.trim() && !noteDate) { setError("새 메모의 날짜를 입력해 주세요."); return; }
     if (history.some(note => !note.date || !note.text.trim())) { setError("기존 메모의 날짜와 내용을 입력해 주세요. 지우려면 메모 삭제를 선택하세요."); return; }
     let birthday:Birthday|null=null;
@@ -59,7 +115,7 @@ export function PersonForm({ person, people, catalog, onClose, onSave }: { perso
       birthday={calendar:birthdayCalendar,year:birthYear?Number(birthYear):null,month:Number(birthMonth),day:Number(birthDay),leapMonth:birthdayCalendar==="lunar"&&leapMonth};
       if(!isBirthday(birthday)) {setError("생일의 월·일을 올바르게 입력해 주세요. 연도는 비워 둘 수 있습니다.");return;}
     }
-    const notes = [...(draft.trim() ? [{ id: crypto.randomUUID(), date: noteDate, text: draft.trim() }] : []), ...history]
+    const notes = [...(draft.trim() ? [{ id: crypto.randomUUID(), date: noteDate, text: draft.trim(), original }] : []), ...history]
       .map(note => ({...note, text: note.text.trim()})).sort((a,b) => b.date.localeCompare(a.date));
     setError(""); setBusy(true);
     try {
@@ -114,9 +170,23 @@ export function PersonForm({ person, people, catalog, onClose, onSave }: { perso
       </fieldset>
       <div><label htmlFor="person-met" className="label">최근 만난 날</label><input id="person-met" type="date" max={localDate()} className="field" value={lastMet} onChange={e => setLastMet(e.target.value)}/></div>
       <div className="space-y-3 border-t border-line pt-4">
-        <div className="flex flex-wrap items-center justify-between gap-2"><label htmlFor="person-notes" className="label mb-0">만남 기록 · 메모</label><button type="button" onClick={dictation.toggle} disabled={busy} aria-pressed={dictation.listening} className={`secondary-button min-h-10 px-3 py-2 text-xs ${dictation.listening ? "border-red-300 text-red-700" : ""}`}>{dictation.listening ? <MicOff size={16}/> : <Mic size={16}/>} {dictation.listening ? "음성 입력 종료" : "음성 입력"}</button></div>
-        <textarea id="person-notes" className="field min-h-24 resize-y" rows={3} maxLength={2000} value={draft} onChange={e => setDraft(e.target.value)} placeholder="만남 내용, 기억할 점, 다음에 할 일 등"/>
+        <div className="flex flex-wrap items-center justify-between gap-2"><label htmlFor="person-notes" className="label mb-0">만남 기록 · 메모</label><button type="button" onClick={dictation.toggle} disabled={busy||summarizing||preview!==null} aria-pressed={dictation.listening} className={`secondary-button min-h-10 px-3 py-2 text-xs ${dictation.listening ? "border-red-300 text-red-700" : ""}`}>{dictation.listening ? <MicOff size={16}/> : <Mic size={16}/>} {dictation.listening ? "음성 입력 종료" : "음성 입력"}</button>
+          <button type="button" className="secondary-button min-h-10 px-3 py-2 text-xs" disabled={busy||dictation.listening||summarizing||preview!==null||!draft.trim()} onClick={summarize}>{summarizing?"요약 중…":"AI 요약"}</button>
+        </div>
+        <textarea ref={noteInput} readOnly={summarizing||preview!==null} id="person-notes" className="field min-h-24 resize-y" rows={3} maxLength={2000} value={draft} onChange={e => setDraft(e.target.value)} placeholder="만남 내용, 기억할 점, 다음에 할 일 등"/>
         <p className="text-xs text-muted">{dictation.listening ? "듣고 있어요. 종료 후 내용을 확인하고 저장하세요." : "직접 입력하거나 음성 인식 후 내용을 수정할 수 있어요. 음성 처리는 브라우저 서비스에 따라 달라질 수 있습니다."}</p>
+        {preview!==null && <section className="space-y-2 rounded-xl bg-brand-50 p-3">
+          <label className="block font-semibold">AI 요약 미리보기<textarea className="field mt-2" rows={4} value={preview} onChange={e=>setPreview(e.target.value)} /></label>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="primary-button" disabled={!preview.trim()} onClick={()=>applySummary(false)}>원본 아래에 추가</button>
+            <button type="button" className="secondary-button" disabled={!preview.trim()} onClick={()=>applySummary(true)}>요약으로 교체</button>
+            <button type="button" className="secondary-button" onClick={()=>{setPreview(null);setNoteMessage("")}}>취소</button>
+          </div>
+        </section>}
+        {noteMessage && <p role="status" className="text-sm text-amber-800">{noteMessage}</p>}
+        {original && <details><summary>원본 보기</summary><p className="whitespace-pre-wrap break-words">{original}</p>
+          <button type="button" className="secondary-button" disabled={summarizing||dictation.listening||preview!==null} onClick={()=>{setDraft(original);setOriginal(undefined);setError("")}}>원본 복원</button>
+        </details>}
         {dictation.message && <p role="status" className="text-xs text-amber-800">{dictation.message}</p>}
         <div><label htmlFor="note-date" className="label">새 메모 날짜</label><input id="note-date" type="date" className="field" max={localDate()} value={noteDate} onChange={e => setNoteDate(e.target.value)}/></div>
         {history.length > 0 && <div className="space-y-2"><h3 className="text-sm font-semibold">지난 기록 ({history.length})</h3>
@@ -125,12 +195,13 @@ export function PersonForm({ person, people, catalog, onClose, onSave }: { perso
             <div className="mt-3 space-y-2">
               <label className="label" htmlFor={`date-${note.id}`}>기록 날짜</label><input id={`date-${note.id}`} type="date" max={localDate()} className="field" value={note.date} onChange={e=>setHistory(old=>old.map(n=>n.id===note.id?{...n,date:e.target.value}:n))}/>
               <label className="label" htmlFor={`text-${note.id}`}>기록 내용</label><textarea id={`text-${note.id}`} className="field resize-y" rows={3} value={note.text} onChange={e=>setHistory(old=>old.map(n=>n.id===note.id?{...n,text:e.target.value}:n))}/>
+              {note.original && <details><summary>원본 보기</summary><p className="whitespace-pre-wrap break-words">{note.original}</p></details>}
               <button type="button" onClick={()=>setHistory(old=>old.filter(n=>n.id!==note.id))} className="flex min-h-10 items-center gap-1 text-xs font-semibold text-red-700"><Trash2 size={15}/> 메모 삭제</button>
             </div>
           </details>)}
         </div>}
       </div>
-      <FormFooter busy={busy} error={error} onClose={onClose}/>
+      <FormFooter busy={busy||summarizing} error={error} onClose={onClose}/>
     </form>
   </Modal>;
 }

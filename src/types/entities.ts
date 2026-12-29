@@ -15,6 +15,7 @@ export interface PersonNote {
   id: EntityId;
   date: ISODate;
   text: string;
+  original?: string;
 }
 
 export type BirthdayCalendar = "solar" | "lunar";

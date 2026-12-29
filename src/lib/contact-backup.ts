@@ -39,7 +39,8 @@ const dateTime = (v: unknown): v is string => typeof v==="string" && /^\d{4}-\d{
 function validNote(value: unknown): value is PersonNote {
   if(!value||typeof value!=="object")return false;
   const n=value as PersonNote;
-  return typeof n.id==="string"&&!!n.id&&date(n.date)&&typeof n.text==="string"&&!!n.text.trim();
+  return typeof n.id==="string"&&!!n.id&&date(n.date)&&typeof n.text==="string"&&!!n.text.trim()
+    && (n.original===undefined || typeof n.original==="string" && !!n.original.trim());
 }
 export function parsePeopleCsv(text: string): Person[] {
   const [header,...rows]=parseCsv(text);

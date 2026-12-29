@@ -58,7 +58,7 @@ export function mergeNotes(a: PersonNote[], b: PersonNote[]): PersonNote[] {
   const seen = new Set<string>();
   return [...a, ...b]
     .filter((note) => {
-      const key = JSON.stringify([note.date, note.text.trim()]);
+      const key = JSON.stringify([note.date, note.text.trim(), note.original]);
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
