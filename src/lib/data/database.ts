@@ -124,12 +124,13 @@ export async function writeHub(h: Hub, transaction?: postgres.TransactionSql) {
     await sql`delete from relation_groups where id not in (select v->>'id' from jsonb_array_elements(${groupData}::text::jsonb) v)`;
     await sql`delete from people where id not in (select v->>'id' from jsonb_array_elements(${persons}::text::jsonb) v)`;
     await sql`delete from restaurants where id not in (select v->>'id' from jsonb_array_elements(${places}::text::jsonb) v)`;
-    await sql`insert into people select v->>'id',v->>'name',array(select jsonb_array_elements_text(v->'keys')),
+    await sql`insert into people(id,name,phone_keys,profile,birthday,last_met,notes,created_at,updated_at) select v->>'id',v->>'name',array(select jsonb_array_elements_text(v->'keys')),
       jsonb_build_object('phoneLabels',coalesce(v->'phoneLabels','{}'::jsonb),'contact',v->'contact','company',v->'company','jobTitle',v->'jobTitle','phoneNumbers',v->'phoneNumbers','emails',v->'emails'),
       nullif(v->'birthday','null'::jsonb),(v->>'lastMet')::date,v->'notes',(v->>'createdAt')::timestamptz,(v->>'updatedAt')::timestamptz
       from jsonb_array_elements(${persons}::text::jsonb) v on conflict(id) do update set
       name=excluded.name,phone_keys=excluded.phone_keys,profile=excluded.profile,birthday=excluded.birthday,last_met=excluded.last_met,notes=excluded.notes,created_at=excluded.created_at,updated_at=excluded.updated_at
-      where people is distinct from excluded`;
+      where (people.name,people.phone_keys,people.profile,people.birthday,people.last_met,people.notes,people.created_at,people.updated_at)
+        is distinct from (excluded.name,excluded.phone_keys,excluded.profile,excluded.birthday,excluded.last_met,excluded.notes,excluded.created_at,excluded.updated_at)`;
     await sql`insert into restaurants select v->>'id',v->>'name',v->>'area',v->>'subLocation',(v->>'rating')::smallint,v->>'status',v->>'review',v->>'recommendedMenu',v->'details',v->>'roomAvailability',(v->>'createdAt')::timestamptz,(v->>'updatedAt')::timestamptz
       from jsonb_array_elements(${places}::text::jsonb) v on conflict(id) do update set
       name=excluded.name,area=excluded.area,sub_location=excluded.sub_location,rating=excluded.rating,status=excluded.status,review=excluded.review,recommended_menu=excluded.recommended_menu,details=excluded.details,room_availability=excluded.room_availability,created_at=excluded.created_at,updated_at=excluded.updated_at

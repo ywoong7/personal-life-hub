@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import type { BaseEntity, NewEntity } from "@/types/entities";
+import type { GreetingChoice } from "@/lib/data/greetings";
 import type { Repository } from "@/lib/data/repository";
 
 export function useCollection<T extends BaseEntity>(repository: Repository<T>) {
@@ -31,8 +32,8 @@ export function useCollection<T extends BaseEntity>(repository: Repository<T>) {
       window.removeEventListener("storage", sync);
     };
   }, [reload]);
-  const save = async (input: NewEntity<T>, id?: string) => {
-    const item = id ? await repository.update(id, input) : await repository.create(input);
+  const save = async (input: NewEntity<T>, id?: string, eventIds?: string[], greeting?: GreetingChoice) => {
+    const item = id ? await repository.update(id, input, greeting) : await repository.create(input, eventIds, greeting);
     setItems(previous => id ? previous.map(value => value.id === id ? item : value) : [item, ...previous]);
   };
   const remove = async (id: string) => {

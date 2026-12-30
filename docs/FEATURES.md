@@ -5,6 +5,7 @@
 | 노트/할 일 | src/app/notes, src/app/api/notes/route.ts, src/lib/notes.ts |
 | 일정과 만남 | src/app/schedule, src/app/api/schedule, src/lib/schedule.ts |
 | 사람 목록·검색·필터 | src/app/people/people-screen.tsx |
+| 경조사 장부·새해 및 명절 인사 | src/app/people/person-events.tsx, src/app/api/person-events/route.ts |
 | 사람 입력·수정 | src/app/people/person-form.tsx, src/types/entities.ts |
 | 전화번호·생일·중복 | src/lib/contacts.ts, src/lib/birthdays.ts, src/lib/contact-backup.ts |
 | 관계·출처 태그 | src/app/people/tag-manager.tsx, src/lib/person-tags.ts |

@@ -1,10 +1,10 @@
 "use client";
 import { Search, X, Plus, type LucideIcon, RotateCcw } from "lucide-react";
 
-export function PageHeader({ title, description, action, onAdd, disabled }: { title: string; description: string; action: string; onAdd: () => void; disabled?: boolean }) {
+export function PageHeader({ title, description, action, onAdd, disabled }: { title: string; description: string; action?: string; onAdd?: () => void; disabled?: boolean }) {
   return <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2">
     <h1 className="text-[28px] font-bold tracking-[-.05em] sm:text-4xl">{title}</h1>
-    <button className="primary-button shrink-0 px-3 sm:row-span-2 sm:px-4" onClick={onAdd} disabled={disabled}><Plus size={19}/>{action}</button>
+    {action && onAdd && <button className="primary-button shrink-0 px-3 sm:row-span-2 sm:px-4" onClick={onAdd} disabled={disabled}><Plus size={19}/>{action}</button>}
     <p className="col-span-2 text-sm leading-relaxed text-muted sm:col-span-1 sm:row-start-2">{description}</p>
   </div>;
 }

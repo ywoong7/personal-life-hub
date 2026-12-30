@@ -3,6 +3,7 @@ import { useState, useRef, type FormEvent } from "react";
 import { flushSync } from "react-dom";
 import { Mic, MicOff, Trash2 } from "lucide-react";
 import type { Person, PersonInput, PersonNote, PersonTagCatalog, Birthday, BirthdayCalendar } from "@/types/entities";
+import type { GreetingChoice } from "@/lib/data/greetings";
 import { Modal } from "@/components/dialog";
 import { FormFooter, splitTags } from "@/components/form-fields";
 import { displayDate, localDate } from "@/lib/dates";
@@ -11,8 +12,11 @@ import { isBirthday } from "@/lib/birthdays";
 import { UNTAGGED, relationGroups } from "@/lib/person-tags";
 import { useDictation } from "@/lib/use-dictation";
 
-export function PersonForm({ person, people, catalog, onClose, onSave }: { person: Person | null; people: Person[]; catalog: PersonTagCatalog; onClose: () => void; onSave: (input: PersonInput, id?: string) => Promise<void> }) {
-  const [name, setName] = useState(person?.name ?? "");
+export function PersonForm({ person, people, catalog, onClose, onSave, candidates, initialRecord, year, targets }: { person: Person | null; people: Person[]; catalog: PersonTagCatalog; onClose: () => void; onSave: (input: PersonInput, id?: string, eventIds?: string[], greeting?: GreetingChoice) => Promise<void>; year:number; targets?:Set<string>; initialRecord?: {id:string; name:string}; candidates?: (name:string, selected:string[], change:(ids:string[])=>void)=>React.ReactNode }) {
+  const [name, setName] = useState(person?.name ?? initialRecord?.name ?? "");
+  const [greeting, setGreeting] = useState<boolean>();
+  const alreadyTarget = !!person && !!targets?.has(person.id);
+  const [eventIds, setEventIds] = useState<string[]>(initialRecord ? [initialRecord.id] : []);
   const [tags, setTags] = useState(person?.tags.join(", ") ?? "");
   const [contact, setContact] = useState(person?.contact ?? "");
 
@@ -119,14 +123,19 @@ export function PersonForm({ person, people, catalog, onClose, onSave }: { perso
       .map(note => ({...note, text: note.text.trim()})).sort((a,b) => b.date.localeCompare(a.date));
     setError(""); setBusy(true);
     try {
-      await onSave({ name: name.trim(), tags: tagList, contact: contact.trim(), phoneNumbers: phones,phoneLabels, emails: splitTags(emails), company: company.trim(), jobTitle: jobTitle.trim(), sourceTags, birthday, lastMet: lastMet || null, notes }, person?.id);
+      await onSave({ name: name.trim(), tags: tagList, contact: contact.trim(), phoneNumbers: phones,phoneLabels, emails: splitTags(emails), company: company.trim(), jobTitle: jobTitle.trim(), sourceTags, birthday, lastMet: lastMet || null, notes }, person?.id, eventIds, greeting!==undefined && greeting!==alreadyTarget ? {year,enabled:greeting} : undefined);
       onClose();
     } catch { setError("저장하지 못했습니다. DB 연결을 확인한 후 다시 시도해 주세요."); setBusy(false); }
   }
 
   return <Modal title={person ? "사람 수정" : "새 사람 등록"} onClose={onClose} busy={busy}>
     <form onSubmit={submit} className="space-y-4">
-      <div><label htmlFor="person-name" className="label">이름 *</label><input id="person-name" autoFocus required maxLength={80} className="field" value={name} onChange={e => setName(e.target.value)} placeholder="이름을 입력하세요"/></div>
+      <div><label htmlFor="person-name" className="label">이름 *</label><input id="person-name" autoFocus required maxLength={80} className="field" value={name} onChange={e => {setName(e.target.value); setEventIds(ids=>ids.filter(id=>id===initialRecord?.id));}} placeholder="이름을 입력하세요"/></div>
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={greeting??alreadyTarget} disabled={!targets||busy}
+          onChange={e=>setGreeting(e.target.checked)}/> {year} 새해인사 대상
+      </label>
+      {!person && candidates?.(name,eventIds,setEventIds)}
       <div><label htmlFor="person-tags" className="label">관계 / 그룹 태그</label>
         <input id="person-tags" maxLength={2000} className="field" value={tags} onChange={e => setTags(e.target.value)} placeholder="친구, 대학"/>
         <p className="mt-1 text-xs text-muted">여러 태그를 선택할 수 있습니다. 새 태그의 대분류는 태그 관리에서 변경할 수 있습니다.</p>

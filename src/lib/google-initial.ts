@@ -32,14 +32,21 @@ export async function initializeBasic(expectedRevision:string, expectedCount:num
     const [before] = await sql`select (select jsonb_agg(r order by id) from restaurants r) as restaurants,
       (select jsonb_agg(t order by id) from tags t where kind in ('areas','categories','cuisines')) as tags,
       (select jsonb_agg(rt order by restaurant_id,tag_id) from restaurant_tags rt) as links`;
-    await sql`delete from people`;
+    // Reuse the existing IDs for linked Google resources so their event history survives.
+    const existing = await sql`select l.resource_name, p.id from google_contact_links l
+      join people p on p.id=l.person_id where l.account_email=${row.account_email}`;
+    const ids = new Map(existing.map(link => [link.resource_name,link.id]));
+    const retained = people.map(({person}) => ids.get(person.id)).filter(Boolean);
+    await sql`delete from people where not (id=any(${retained}::text[]))`;
+    await sql`delete from google_contact_links where account_email=${row.account_email}`;
+    await sql`delete from person_tags where person_id=any(${retained}::text[])`;
     await sql`delete from google_contact_removed`;
     await sql`delete from tags where kind='tags'`;
     await sql`delete from relation_groups`;
     await sql`insert into relation_groups(id,name,position) values ('personal','개인',1),('work','업무',2),('other','생활',3)`;
     await addLabels(sql,labels.map(l=>l.name));
     const records = people.map(({person,labels}) => ({
-      id:randomUUID(), resource:person.id, name:person.name.trim(), labels,
+      id:ids.get(person.id) ?? randomUUID(), resource:person.id, name:person.name.trim(), labels,
       phoneNumbers:person.phoneNumbers, emails:person.emails, company:person.company, jobTitle:person.jobTitle,
       birthday:person.birthday, keys:person.phoneNumbers.map(normalizePhone).filter(Boolean),
       baseline:contactBaseline(person),
@@ -50,7 +57,9 @@ export async function initializeBasic(expectedRevision:string, expectedCount:num
         'jobTitle',title,'contact','','phoneLabels','{}'::jsonb),birthday,'[]'::jsonb,now(),now()
       from (select v->>'id' id,v->>'name' name,array(select jsonb_array_elements_text(v->'keys')) keys,
         v->'phoneNumbers' phones,v->'emails' emails,v->>'company' company,v->>'jobTitle' title,
-        nullif(v->'birthday','null'::jsonb) birthday from jsonb_array_elements(${serialized}::text::jsonb) v) records`;
+        nullif(v->'birthday','null'::jsonb) birthday from jsonb_array_elements(${serialized}::text::jsonb) v) records
+      on conflict(id) do update set name=excluded.name,phone_keys=excluded.phone_keys,
+        profile=excluded.profile,birthday=excluded.birthday,updated_at=now()`;
     await sql`insert into person_tags(person_id,tag_id)
       select v->>'id',t.id from jsonb_array_elements(${serialized}::text::jsonb) v
       join tags t on t.kind='sourceTags' and t.name=${row.source_name}`;

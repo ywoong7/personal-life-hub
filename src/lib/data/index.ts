@@ -7,6 +7,7 @@ import {
   planTagChange,
   type TagChange,
 } from "@/lib/person-tags";
+import type { GreetingChoice } from "./greetings";
 import type { Repository } from "./repository";
 import type { Hub, FoodCatalog } from "./hub";
 
@@ -42,7 +43,7 @@ export async function googlePerson(action:"create"|"delete", id:string, source:s
 }
 export const food = (): FoodCatalog =>
   current ?? { areas: [], categories: [], cuisines: [] };
-async function edit<T>(fn: (draft: Hub) => T) {
+async function edit<T>(fn: (draft: Hub) => T, eventLinks?: {personId:string; eventIds:string[]}, greeting?: GreetingChoice & {personId:string}) {
   if (busy || !current) throw Error("로딩 후 다시 시도해 주세요.");
   busy = true;
   generation++;
@@ -70,7 +71,7 @@ async function edit<T>(fn: (draft: Hub) => T) {
     const { revision } = await request({
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(draft),
+      body: JSON.stringify({...draft, eventLinks, greeting}),
     });
     current = { ...draft, revision };
     return result;
@@ -85,18 +86,19 @@ function repository<T extends Person | Restaurant>(
     async list() {
       return get(await loadHub());
     },
-    create(input) {
+    create(input, eventIds, greeting) {
+      const personId = crypto.randomUUID();
       return edit((h) => {
         const now = new Date().toISOString();
         const item = {
           ...input,
-          id: crypto.randomUUID(),
+          id: personId,
           createdAt: now,
           updatedAt: now,
         } as T;
         get(h).unshift(item);
         return item;
-      }).then(async item => {
+      }, eventIds?.length ? {personId, eventIds} : undefined, greeting && {...greeting, personId}).then(async item => {
         if ("phoneNumbers" in item && item.sourceTags.length === 1) {
           const status = await googlePerson("create",item.id,item.sourceTags[0]).catch(() => "failed");
           if (status !== "sent") alert("허브에 저장했지만 Google 등록을 확인하지 못했습니다. 계정 상태를 확인해 주세요.");
@@ -105,7 +107,7 @@ function repository<T extends Person | Restaurant>(
         return item;
       });
     },
-    update(id, input) {
+    update(id, input, greeting) {
       return edit((h) => {
         const items = get(h),
           i = items.findIndex((x) => x.id === id);
@@ -115,7 +117,7 @@ function repository<T extends Person | Restaurant>(
           ...input,
           updatedAt: new Date().toISOString(),
         });
-      }).then(item => {
+      }, undefined, greeting && {...greeting, personId:id}).then(item => {
         if ("phoneNumbers" in item) window.dispatchEvent(new CustomEvent("hub-person-saved", { detail: id }));
         return item;
       });
