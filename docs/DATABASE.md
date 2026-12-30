@@ -4,7 +4,7 @@ db/001-hub.sql은 빈 DB 초기화용이며 db/002-settings.sql은 태그 순서
 
 | 테이블 | 내용 |
 | --- | --- |
-| notes | 개인 메모·링크·할 일은 db/012-notes.sql로 관리한다. 전체 백업 또는 노트 단독 백업에 포함하며 version으로 동시 수정을 확인한다. |
+| notes | 개인 메모·링크·할 일은 db/012-notes.sql로 관리한다. db/013-stickers.sql은 제목과 사진을 추가한다. db/014-note-images.sql은 사진별 ID와 순서를 추가하고 기존 사진을 첫 번째로 유지한다. 노트당 최대 5장이다. 이전 API의 사진 저장과 호환되지 않으므로 새 API와 함께 적용한다. 제목은 백업에 포함하며 사진은 DB에만 보관한다. 전체 백업 또는 노트 단독 백업에 포함하며 version으로 동시 수정을 확인한다. |
 | schedules, calendar_connection | 일정·만남 메모, 암호화된 캘린더 연결 정보. db/011-schedule.sql을 사용하며 일정 데이터만 백업한다. |
 | people | id, 이름, 정규화된 phone_keys, profile, birthday, last_met, notes, 생성·수정 시각 |
 | relation_groups, tags | 관계 대분류와 태그 목록. tags는 관계, sourceTags는 출처, areas·categories·cuisines는 식당 분류 |

@@ -10,7 +10,7 @@ import { links } from "@/lib/notes";
 
 async function snapshot(sql: TransactionSql) {
   const hub = await readHub(sql);
-  const notes = await sql<SavedNote[]>`select id,kind,content,url,tags,coalesce(due_date::text,'') as due,
+  const notes = await sql<SavedNote[]>`select id,kind,content,title,url,tags,coalesce(due_date::text,'') as due,
     is_done as done,is_pinned as pinned,created_at as "createdAt",updated_at as "updatedAt",version
     from notes order by id`;
   const rows = await sql`select data,version from schedules order by id`;
@@ -58,9 +58,9 @@ function validate(input: Restore) {
 
 async function saveNote(sql: TransactionSql, note: SavedNote) {
   const { id, kind, content, tags, due, done, pinned, createdAt, updatedAt } = note;
-  await sql`insert into notes(id,kind,content,url,tags,due_date,is_done,is_pinned,created_at,updated_at)
-    values(${id},${kind},${content},${links(content)[0] ?? null},${tags},${due || null},${done},${pinned},${createdAt},${updatedAt})
-    on conflict(id) do update set kind=excluded.kind,content=excluded.content,url=excluded.url,
+  await sql`insert into notes(id,kind,content,title,url,tags,due_date,is_done,is_pinned,created_at,updated_at)
+    values(${id},${kind},${content},${note.title ?? null},${links(content)[0] ?? null},${tags},${due || null},${done},${pinned},${createdAt},${updatedAt})
+    on conflict(id) do update set kind=excluded.kind,content=excluded.content,title=excluded.title,url=excluded.url,
     tags=excluded.tags,due_date=excluded.due_date,is_done=excluded.is_done,is_pinned=excluded.is_pinned,
     updated_at=excluded.updated_at,version=notes.version+1`;
 }

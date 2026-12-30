@@ -85,7 +85,7 @@ export function hubScope(selected: Section[]): BackupScope | undefined {
 }
 
 export function noteFields(n: SavedNote) {
-  return { kind:n.kind, content:n.content, tags:n.tags, due:n.due, done:n.done, pinned:n.pinned };
+  return { kind:n.kind, content:n.content, title:n.title ?? null, tags:n.tags, due:n.due, done:n.done, pinned:n.pinned };
 }
 
 export function meeting(e: Schedule) {

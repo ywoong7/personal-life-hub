@@ -1,6 +1,11 @@
+export const MAX_PHOTO_BYTES = 4_200_000;
+
 export type Kind = "memo" | "todo" | "link";
 export type Note = {
   id: string;
+  title?: string | null;
+  imageUrl?: string | null;
+  imageIds?: string[];
   kind: Kind;
   content: string;
   tags: string[];
@@ -28,7 +33,8 @@ export function links(content: string) {
 }
 
 export function classify(content: string): Kind {
-  return links(content)[0] === content.trim() ? "link" : "memo";
+  const words = content.trim().split(/\s+/);
+  return words.every(word => links(word)[0] === word) ? "link" : "memo";
 }
 
 export function site(address: string) {
@@ -36,10 +42,49 @@ export function site(address: string) {
   return /(^|\.)(youtube\.com|youtu\.be)$/.test(host) ? "YouTube" : host;
 }
 
+export function tasks(note: Note) {
+  return note.content.split("\n").flatMap((line, index) => {
+    const match = line.trim().match(/^- \[([ xX])\]\s+(.*)$/);
+    const text = (match?.[2] ?? line).trim();
+    if (!text) return [];
+    return [{ index, text, done: match ? match[1] !== " " : note.done }];
+  });
+}
+
+export function updateTasks(note: Note, items: ReturnType<typeof tasks>) {
+  return {
+    ...note,
+    content: items.map(item => (item.done ? "- [x] " : "- [ ] ") + item.text).join("\n"),
+    done: items.length > 0 && items.every(item => item.done),
+  };
+}
+
+export function linkInfo(address: string, content: string) {
+  const url = new URL(address);
+  const host = site(address);
+  const parts = url.pathname.split("/").filter(Boolean);
+  const candidate = url.hostname.endsWith("youtu.be") ? parts[0] :
+    ["shorts", "embed", "live"].includes(parts[0]) ? parts[1] : url.searchParams.get("v");
+  const video = host === "YouTube" && candidate && /^[\w-]{11}$/.test(candidate) ? candidate : "";
+  const line = content.split("\n").find(text => links(text).includes(address)) ?? "";
+  const description = links(line).length === 1 ? line.replace(address, "").trim().replace(/^[:\s-]+|[:\s-]+$/g, "") : "";
+  const label = description || host + " · " + (video || url.pathname + url.search);
+  return { label, video: description ? "" : video };
+}
+
+export function removeLink(content: string, address: string) {
+  return content.split("\n").map(line => {
+    if (!links(line).includes(address)) return line;
+    return line.replace(/https?:\/\/[^\s<>"']+/gi, raw =>
+      raw.replace(/[.,!?;]+$/, "") === address ? "" : raw).trim();
+  }).filter(Boolean).join("\n");
+}
+
 export function valid(note: Note) {
   return note && typeof note.id === "string" &&
     /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(note.id) &&
     Number.isSafeInteger(note.version) && note.version >= 0 &&
+    (note.title == null || (typeof note.title === "string" && note.title.length <= 120 && !note.title.includes("\0"))) &&
     Object.hasOwn(labels, note.kind) && typeof note.content === "string" &&
     !!note.content.trim() && note.content.length <= 10000 && !note.content.includes("\0") &&
     (note.kind !== "link" || links(note.content).length > 0) &&

@@ -1,8 +1,10 @@
 "use client";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
 
-export function Modal({ title, children, onClose, busy = false }: { title: string; children: ReactNode; onClose: () => void; busy?: boolean }) {
+export function Modal({ title, children, onClose, busy = false, wide = false, medium = false, dismissible = false }: { title: string; children: ReactNode; onClose: () => void; busy?: boolean; wide?: boolean; medium?: boolean; dismissible?: boolean }) {
+  const titleId = useId();
+  const backdropPointer = useRef<number | null>(null);
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current;
@@ -12,12 +14,28 @@ export function Modal({ title, children, onClose, busy = false }: { title: strin
     document.body.style.overflow = "hidden";
     return () => { dialog.close(); document.body.style.overflow = oldOverflow; };
   }, []);
-  return <dialog ref={ref} aria-labelledby="dialog-title"
-    onCancel={e => { e.preventDefault(); if (!busy) onClose(); }}
-    className="fixed m-auto max-h-[90dvh] w-[calc(100%-1.5rem)] max-w-lg overflow-y-auto rounded-2xl bg-white p-0 shadow-2xl">
+  return <dialog ref={ref} aria-labelledby={titleId}
+    onCancel={e => { e.preventDefault(); if (dismissible && !busy) onClose(); }}
+    onPointerDown={e => {
+      backdropPointer.current = dismissible && !busy && e.button === 0 && e.target === e.currentTarget
+        ? e.pointerId : null;
+    }}
+    onPointerCancel={() => { backdropPointer.current = null; }}
+    onPointerUp={e => {
+      const startedOutside = backdropPointer.current === e.pointerId;
+      backdropPointer.current = null;
+      if (!startedOutside || busy || e.target !== e.currentTarget) return;
+      // Touch pointers can stay captured by the dialog after moving inside.
+      const rect = e.currentTarget.getBoundingClientRect();
+      if (e.clientX < rect.left || e.clientX >= rect.right || e.clientY < rect.top || e.clientY >= rect.bottom) {
+        onClose();
+      }
+    }}
+    className={"fixed m-auto max-h-[90dvh] w-[calc(100%-1.5rem)] overflow-y-auto rounded-2xl bg-white p-0 shadow-2xl " +
+      (wide ? "max-w-6xl" : medium ? "max-w-screen-sm" : "max-w-lg")}>
     <div className="px-5 pb-5 pt-4 sm:px-7 sm:pb-7 sm:pt-5">
       <div className="mb-5 flex items-center justify-between gap-4 border-b border-line pb-3">
-        <h2 id="dialog-title" className="text-xl font-bold tracking-tight">{title}</h2>
+        <h2 id={titleId} className="min-w-0 break-words text-xl font-bold tracking-tight">{title}</h2>
         <button type="button" disabled={busy} className="icon-button" aria-label="닫기" onClick={onClose}><X size={22}/></button>
       </div>
       {children}
