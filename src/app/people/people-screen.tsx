@@ -25,16 +25,20 @@ function meetingTitle({kind, title}: Schedule) {
   return !kind || first === kind.trim() ? title : `${kind} · ${title}`;
 }
 
-function PersonCard({ person, catalog, onEdit, onDelete, events }: { events:React.ReactNode; person: Person & {meetings:Schedule[]}; catalog:PersonTagCatalog; onEdit: () => void; onDelete: () => void }) {
+function PersonCard({ person, onEdit, onDelete, events }: { events:React.ReactNode; person: Person & {meetings:Schedule[]}; onEdit: () => void; onDelete: () => void }) {
   const shades = ["bg-[#e4eee6] text-[#326347]", "bg-[#f4e9d7] text-[#8a5b26]", "bg-[#e7eaf7] text-[#515f8a]", "bg-[#f1e2ec] text-[#875478]"];
   const shade = shades[person.name.charCodeAt(0) % shades.length];
-  return <article className="card-panel flex min-w-0 flex-col p-5 transition-shadow hover:shadow-md">
+  return <article className="card-panel flex min-w-0 flex-col px-5 pt-5 pb-1 transition-shadow hover:shadow-md">
     <div className="flex items-start gap-3">
       <span aria-hidden="true" className={`grid h-12 w-12 shrink-0 place-items-center rounded-2xl text-lg font-bold ${shade}`}>{person.name.slice(0, 1)}</span>
       <div className="min-w-0 flex-1">
-        <h2 className="break-words text-lg font-bold tracking-tight">{person.name}</h2>
-        <div className="mt-1.5 flex flex-wrap gap-1.5">{person.tags.map(tag => <span className="tag" key={tag} title={groupForTag(catalog,tag)?.name}>{groupForTag(catalog,tag)?.name?.replace(" 관계","")??"기타"} · {tag}</span>)}</div>
-        <div className="mt-1.5 flex flex-wrap gap-1.5">{person.sourceTags.map(source=><span className="rounded-md bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-600 break-all" key={source}>{source}</span>)}</div>
+        <div className="flex items-start justify-between gap-2">
+          <h2 className="min-w-0 break-words text-lg font-bold tracking-tight">{person.name}</h2>
+          {person.sourceTags.length>0 && <div className="flex max-w-[42%] shrink-0 flex-wrap justify-end gap-1">
+            {person.sourceTags.map(source=><span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-xs font-semibold text-slate-600 break-all" key={source}>{source}</span>)}
+          </div>}
+        </div>
+        {person.tags.length>0 && <div className="mt-1 flex flex-wrap gap-1">{person.tags.map(tag=><span className="tag" key={tag}>{tag}</span>)}</div>}
       </div>
     </div>
     <div className="mt-5 space-y-3 text-sm">
@@ -58,7 +62,7 @@ function PersonCard({ person, catalog, onEdit, onDelete, events }: { events:Reac
       </> : "메모 없음"}</div></div>
     </div>
     {events}
-    <div className="mt-auto pt-4"><div className="flex justify-end border-t border-line pt-2"><RecordActions name={person.name} onEdit={onEdit} onDelete={onDelete}/></div></div>
+    <div className="mt-auto pt-1"><div className="flex justify-end border-t border-line"><RecordActions name={person.name} onEdit={onEdit} onDelete={onDelete}/></div></div>
   </article>;
 }
 export function PeopleScreen() {
@@ -149,7 +153,7 @@ export function PeopleScreen() {
           setMessage(id?"사람 정보를 수정했습니다.":"사람을 추가했습니다.");
         }}/>}
     >{history => <>
-    <StatTiles stats={[{ label: "등록 인원", value: items.length, icon: UsersRound }, { label: "최근 30일 만남", value: items.filter(person => person.lastMet && person.lastMet >= daysAgo(30) && person.lastMet <= localDate()).length, icon: CalendarDays }, { label: "그룹 태그", value: catalog.tags.length, icon: Tag }]}/>
+    <StatTiles compact stats={[{ label: "등록 인원", value: items.length, icon: UsersRound }, { label: "최근 30일 만남", value: items.filter(person => person.lastMet && person.lastMet >= daysAgo(30) && person.lastMet <= localDate()).length, icon: CalendarDays }, { label: "그룹 태그", value: catalog.tags.length, icon: Tag }]}/>
     <div className="space-y-3">
       <div className="grid gap-2.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
         <ContactBackup items={items} disabled={!loaded || !!loadError} onReload={reload}/>
@@ -172,7 +176,7 @@ export function PeopleScreen() {
         <p className="sr-only" role="status">{message}</p>
       </div>
       {!loaded ? <LoadingCards/> : loadError ? <ErrorState error={loadError} onRetry={() => void reload()}/> : visible.length === 0 ? <EmptyState icon={UsersRound} filtered={!!(query || groupId || tag || source)} title="아직 등록된 사람이 없어요." addLabel="첫 사람 추가" onReset={reset} onAdd={openAdd}/> :
-        <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-1 lg:grid-cols-2 xl:grid-cols-3">{visible.map(person => <PersonCard events={history(person)} key={person.id} person={person} catalog={catalog} onEdit={() => setForm({ person:records.find(p=>p.id===person.id)! })} onDelete={() => { setDeleting(person); setDeleteError(""); }}/>)}</div>}
+        <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-1 lg:grid-cols-2 xl:grid-cols-3">{visible.map(person => <PersonCard events={history(person)} key={person.id} person={person} onEdit={() => setForm({ person:records.find(p=>p.id===person.id)! })} onDelete={() => { setDeleting(person); setDeleteError(""); }}/>)}</div>}
     </div>
 
     {showTagManager && <TagManager people={items} catalog={catalog} onChange={updateTag} onFilter={filterByTag} onClose={()=>setShowTagManager(false)}/>}

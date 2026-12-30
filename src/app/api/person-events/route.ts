@@ -43,7 +43,14 @@ async function saveEntry(sql: TransactionSql, input: Record<string, unknown>) {
     on conflict(title) do update set title=excluded.title
     where person_occasions.greeting_year is null returning id`;
   if (!occasion) throw Error();
-  const name = required(input.name);
+  let name = typeof input.name === "string" ? input.name.trim() : "";
+  if (!name && personId && subject === "개인") {
+    const [original] = input.id
+      ? await sql`select person_name as name from person_events where id=${required(input.id)}`
+      : await sql`select name from people where id=${personId}`;
+    name = required(original?.name);
+  }
+  if (!name) throw Error();
   if (input.id) {
     const result = await sql`update person_events set occasion_id=${occasion.id}, person_id=${personId},
       person_name=${name}, subject_kind=${subject}, event_type=${type}, direction=${direction},

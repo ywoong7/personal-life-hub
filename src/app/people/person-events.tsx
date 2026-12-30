@@ -22,7 +22,8 @@ function isMemorialReceipt(e:Entry) {
 }
 
 function summary(e:Entry, compact=false) {
-  const direction = compact && isMemorialReceipt(e) ? "" : e.direction==="given" ? "줌" : "받음";
+  const direction = compact && isMemorialReceipt(e) ? "" :
+    e.year ? (e.direction==="given" ? "보냄" : "받음") : (e.direction==="given" ? "전달" : "수령");
   return [e.title,e.type,e.amount && money(e.amount),direction].filter(Boolean).join(" · ");
 }
 
@@ -124,10 +125,13 @@ function Editor({entry,people,occasions,save,close,busy}:{entry:Partial<Entry>;p
         <Choice title="기록 대상" value={subject} change={s=>{setSubject(s);setPersonId("");}} options={["개인","단체","무명"]}/>
         <Choice title="경조사 유형" value={type} change={setType} options={["조의금","축의금","선물"]}/>
         <select className="filter-field" aria-label="방향" name="direction" defaultValue={entry.direction??"received"}>
-          <option value="received">받음</option><option value="given">줌</option>
+          <option value="received">수령</option><option value="given">전달</option>
         </select>
       </div>
-      <label className="block">원본 이름<input className="field" required value={name} onChange={e=>setName(e.target.value)}/></label>
+      <label className="block">원본 이름
+        <input className="field" required={!selected} value={name}
+          placeholder={selected ? entry.name || selected.name : "이름을 입력하세요"} onChange={e=>setName(e.target.value)}/>
+      </label>
       {subject==="개인" && (selected ? <div className="flex flex-wrap items-center gap-2">
         <span className="break-all">{label(selected)}</span>
         <button type="button" className="secondary-button" onClick={()=>setPersonId("")}>연결 해제</button>
@@ -137,7 +141,7 @@ function Editor({entry,people,occasions,save,close,busy}:{entry:Partial<Entry>;p
         <div className="max-h-40 overflow-auto">{sorted(people).filter(p=>match(label(p),query)).map(p=>
           <button type="button" key={p.id} className="block w-full break-all p-2 text-left hover:bg-canvas" onClick={()=>{
             setPersonId(p.id);
-            if(!name.trim()) setName(p.name);
+            if(!name.trim() && entry.id) setName(entry.name??"");
           }}>{label(p)}</button>)}</div>
       </details>)}
       <label className="block">행사명<input name="title" className="field" required defaultValue={entry.title} list="occasions"/></label>
@@ -158,7 +162,7 @@ function Ledger({data,people,save,edit,busy,query,search,register}:{register:(en
   const [order,setOrder]=useState("최신순");
   const names=new Map(people.map(p=>[p.id,label(p)]));
   const rows=data.events.filter(e=>!e.year &&
-    (direction==="전체" || direction===(e.direction==="given"?"준 내역":"받은 내역")) &&
+    (direction==="전체" || direction===(e.direction==="given"?"전달 내역":"수령 내역")) &&
     (type==="전체" || type===e.type) && (title==="모든 행사" || title===e.title) &&
     (link==="전체" || link===(e.personId?"연결됨":e.subject==="개인"?"미등록":e.subject)) &&
     match([e.name,e.memo,names.get(e.personId??"")].join(" "),query));
@@ -170,14 +174,14 @@ function Ledger({data,people,save,edit,busy,query,search,register}:{register:(en
   const connected=rows.filter(e=>e.personId).length;
   const unlinked=rows.filter(e=>!e.personId && e.subject==="개인").length;
   return <div className="space-y-4">
-    <Totals items={[["받은 금액",total("received")],["준 금액",total("given")],
+    <Totals items={[["수령 금액",total("received")],["전달 금액",total("given")],
       [rows.length+"건","연결 "+connected+" · 미등록 "+unlinked+" · 단체·무명 "+(rows.length-connected-unlinked)]]}/>
     <div className="flex flex-wrap gap-2">
       <SearchBox value={query} onChange={search} placeholder="이름, 소속, 메모 검색"/>
       <button className="primary-button" onClick={()=>edit({})}>+ 경조사 기록</button>
     </div>
     <div className="flex flex-wrap gap-2">
-      <Choice title="방향" value={direction} change={setDirection} options={["전체","받은 내역","준 내역"]}/>
+      <Choice title="방향" value={direction} change={setDirection} options={["전체","수령 내역","전달 내역"]}/>
       <Choice title="유형" value={type} change={setType} options={["전체","조의금","축의금","선물"]}/>
       <Choice title="행사" value={title} change={setTitle} options={["모든 행사",...data.occasions.filter(o=>!o.year).map(o=>o.title)]}/>
       <Choice title="연결 상태" value={link} change={setLink} options={["전체","연결됨","미등록","단체","무명"]}/>
@@ -263,12 +267,12 @@ function Greetings({data,people,save,busy,year,setYear}:{data:Data;people:Person
         return <button key={title} className={mode===next?"primary-button":"secondary-button"} onClick={()=>setMode(next)}>{title}</button>;
       })}
     </div>
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
       <SearchBox value={query} onChange={setQuery} placeholder="이름, 소속, 그룹 검색"/>
-      {!incoming && <>
+      {!incoming && <div className="flex flex-wrap items-center gap-2">
         <Choice title="후보" value={filter} change={setFilter} options={["올해 명단",...(kind==="신정"?[]:["올해 신정 명단"]),"지난해 명단","지난해 인사 주고받은 분","경조사 이력","먼저 인사 온 분","전체 연락처"]}/>
         <label><input type="checkbox" checked={pending} onChange={e=>setPending(e.target.checked)}/> 미발송만 보기</label>
-      </>}
+      </div>}
     </div>
     {!incoming && filter==="지난해 명단" && <p className="text-sm text-muted">
       {year-1} {kind} 명단에서 {year} {kind}에 인사할 분만 체크하세요.
@@ -365,9 +369,9 @@ export function PersonEvents({people,query,children,header,register,form}:{
   const matching=query.trim()?data?.events.filter(e=>!e.personId && !e.year && match(e.name+" "+e.memo,query)):[];
   return <>
     {header(tab===0)}
-    <div className="flex flex-wrap gap-2">
-      {tabs.map((title,index)=><button key={title} aria-pressed={tab===index} className={tab===index?"primary-button":"secondary-button"} onClick={()=>{setTab(index);if(index===1)setSearch(query);}}>{title}</button>)}
-      <a href="/people/google" className="secondary-button">Google 연락처</a>
+    <div className="flex flex-wrap gap-1 sm:gap-2">
+      {tabs.map((title,index)=><button key={title} aria-pressed={tab===index} className={`${tab===index?"primary-button":"secondary-button"} whitespace-nowrap !px-2 !text-xs sm:!px-4 sm:!text-sm`} onClick={()=>{setTab(index);if(index===1)setSearch(query);}}>{title}</button>)}
+      <a href="/people/google" className="secondary-button whitespace-nowrap !px-2 !text-xs sm:!px-4 sm:!text-sm">Google 계정</a>
     </div>
     {failed && <p role="alert">경조사·인사 내역을 불러오지 못했습니다.</p>}
     {tab===0 && <>

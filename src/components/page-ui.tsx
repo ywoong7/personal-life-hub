@@ -8,12 +8,12 @@ export function PageHeader({ title, description, action, onAdd, disabled }: { ti
     <p className="col-span-2 text-sm leading-relaxed text-muted sm:col-span-1 sm:row-start-2">{description}</p>
   </div>;
 }
-export function StatTiles({ stats }: { stats: { label: string; value: number; icon: LucideIcon }[] }) {
-  return <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
-    {stats.map(({ label, value, icon: Icon }) => <div key={label} className="card-panel flex flex-col gap-2 px-3 py-3 sm:flex-row sm:items-center sm:gap-3 sm:px-5 sm:py-5">
-      <span className="hidden h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700 sm:grid sm:h-12 sm:w-12"><Icon size={20} strokeWidth={1.9}/></span>
+export function StatTiles({ stats, compact=false }: { compact?:boolean; stats: { label: string; value: number; icon: LucideIcon }[] }) {
+  return <div className={`grid grid-cols-3 sm:gap-4 ${compact?"gap-1.5":"gap-2.5"}`}>
+    {stats.map(({ label, value, icon: Icon }) => <div key={label} className={`card-panel flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:gap-3 sm:py-5 ${compact?"px-1.5 sm:px-3 xl:px-5":"px-3 sm:px-5"}`}>
+      <span className={`hidden h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700 sm:h-12 sm:w-12 ${compact?"xl:grid":"sm:grid"}`}><Icon size={20} strokeWidth={1.9}/></span>
       <div className="min-w-0">
-        <p className="text-xs font-medium text-muted sm:text-sm">{label}</p>
+        <p className={`font-medium text-muted sm:text-sm ${compact?"whitespace-nowrap text-[11px] tracking-tight min-[375px]:text-xs":"text-xs"}`}>{label}</p>
         <p className="mt-0.5 text-2xl font-bold tabular-nums tracking-tight">{value}</p>
       </div>
     </div>)}
