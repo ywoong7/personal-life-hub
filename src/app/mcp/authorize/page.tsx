@@ -3,7 +3,8 @@ import { authenticated } from "@/lib/auth";
 import { authorization } from "@/lib/mcp/oauth";
 import type { Metadata } from "next";
 
-export const metadata: Metadata = { title: "ChatGPT 연결", referrer: "no-referrer" };
+// Keep the Origin header on the same-site consent POST and omit the referrer on external redirects.
+export const metadata: Metadata = { title: "ChatGPT 연결", referrer: "same-origin" };
 export default async function Connect({
   searchParams,
 }: {

@@ -68,17 +68,20 @@ let browser, client, access, proposalId, refreshToken;
   await page.locator("input[name=password]").fill(process.env.APP_PASSWORD);
   await page.getByRole("button", { name: "로그인" }).click();
   await page.getByRole("button", { name: "연결 허용" }).waitFor({ timeout: 15000 });
-  const query = await page.locator("input[name=query]").inputValue();
   const cookie = (await page.context().cookies(origin)).map((c) => c.name + "=" + c.value).join("; ");
-  const consent = await fetch(origin + "/mcp/consent", {
-    method: "POST",
-    body: new URLSearchParams({ query, decision: "allow" }),
-    headers: { origin, cookie },
-    redirect: "manual",
+  // Keep the actual browser-generated Origin header, but never forward the test code to ChatGPT.
+  let consentStatus, callback;
+  await page.route("**/mcp/consent", async (route) => {
+    const consent = await route.fetch({ maxRedirects: 0 });
+    consentStatus = consent.status();
+    if (consentStatus === 303) callback = new URL(consent.headers()["location"]);
+    await route.fulfill({ status: 200, body: "Local test" });
   });
-  console.log("Consent", consent.status);
-  if (consent.status !== 303) throw Error("Unexpected consent status");
-  const callback = new URL(consent.headers.get("location"));
+  const response = page.waitForResponse((r) => r.url() === origin + "/mcp/consent");
+  await page.getByRole("button", { name: "연결 허용" }).click();
+  await response;
+  console.log("Consent", consentStatus);
+  if (consentStatus !== 303) throw Error("Unexpected consent status");
   assert.equal(callback.origin, "https://chatgpt.com");
   assert.equal(callback.searchParams.get("iss"), origin);
   assert.equal(callback.searchParams.get("state"), state);
