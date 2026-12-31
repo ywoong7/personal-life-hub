@@ -8,7 +8,7 @@
 - 개발용 주소는 `http://127.0.0.1:3000`이다. 로컬에서 테스트할 때만 주소를 바꾼다. 외부 서비스에서 사용자의 PC에 있는 localhost에 직접 접근할 수는 없다.
 - 웹 사용자는 `APP_PASSWORD`로 로그인하고 세션 쿠키로 승인한다. 외부 AI는 모든 요청에 `Authorization: Bearer <해당 AI의 키>`를 보낸다. JSON 본문은 `Content-Type: application/json`을 지정한다.
 - 키는 비밀 저장소에만 보관한다. URL, 요청 본문, 채팅, 문서, 로그에 넣지 않는다. API 키는 웹 로그인이나 실행 권한을 대신하지 않는다.
-- ChatGPT GPT Actions에서는 명세를 가져온 뒤 API Key 인증의 Bearer 방식을 선택한다. 피클에서는 명세와 이 문서를 제공하고 금고에서 키를 읽어 HTTP 요청 헤더에 넣도록 설정한다. 피클의 실제 금고·HTTP 연동은 별도 확인이 필요하다.
+- ChatGPT에서는 [Lifehub MCP 연결 안내](lifehub-mcp.md)를 따른다. MCP 서버가 ChatGPT용 REST 키를 내부에서 사용한다. 피클에서는 명세와 이 문서를 제공하고 금고에서 키를 읽어 HTTP 요청 헤더에 넣도록 설정한다. 피클의 실제 금고·HTTP 연동은 별도 확인이 필요하다.
 
 ## 요청 전 확인
 

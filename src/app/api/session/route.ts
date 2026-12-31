@@ -12,6 +12,7 @@ import {
 } from "@/lib/auth";
 import { NextResponse } from "next/server";
 import {proposalId} from "@/lib/external-auth";
+import {authorization} from "@/lib/mcp/oauth";
 
 const attempts = new Map<string, { count: number; end: number }>();
 export async function POST(request: Request) {
@@ -28,8 +29,11 @@ export async function POST(request: Request) {
   if (change && !(await authenticated())) return go("/login");
   const approvalId = form.get("approvalId");
   const approval = !change && proposalId(approvalId) ? approvalId : null;
+  const mcp = form.get("mcp");
+  const connect = !change && typeof mcp==="string" && authorization(mcp) ? mcp : null;
   const fail = (error: string) =>
-    go((change ? "/settings" : "/login") + "?error=" + error + (approval ? "&approvalId=" + approval : ""));
+    go((change ? "/settings" : "/login") + "?error=" + error + (approval ? "&approvalId=" + approval : "") +
+      (connect ? "&mcp="+encodeURIComponent(connect) : ""));
   const password = process.env.APP_PASSWORD;
   if (!password?.trim()) return go("/login?error=config");
   const now = Date.now();
@@ -67,5 +71,6 @@ export async function POST(request: Request) {
     path: "/",
     maxAge: lifetime,
   });
+  if (connect) return go("/mcp/authorize?"+new URLSearchParams(connect).toString());
   return go(approval ? "/approve/" + approval : "/people");
 }

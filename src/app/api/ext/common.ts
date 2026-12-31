@@ -1,3 +1,5 @@
+import {mcpConfig} from "@/lib/mcp/config";
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -42,6 +44,8 @@ export const eventTypes = ["조의금", "축의금", "선물", "새해인사", "
 export const directions = ["given", "received"];
 export function approvalUrl(req: Request, id: string) {
   const host = req.headers.get("host") ?? "";
+  const mcp=mcpConfig();
+  if(mcp?.host===host)return mcp.origin+"/approve/"+id;
   const local =
     process.env.NODE_ENV === "development" && /^(?:127\.0\.0\.1|localhost)(?::\d{1,5})?$/.test(host);
   return (local ? "http://" + host : "https://personal-life-hub-green.vercel.app") + "/approve/" + id;

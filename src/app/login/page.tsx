@@ -1,11 +1,12 @@
 import {proposalId} from "@/lib/external-auth";
+import {authorization} from "@/lib/mcp/oauth";
 
 export default async function Login({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string;changed?:string;approvalId?:string }>;
+  searchParams: Promise<{ error?: string;changed?:string;approvalId?:string;mcp?:string }>;
 }) {
-  const { error,changed,approvalId } = await searchParams;
+  const { error,changed,approvalId,mcp } = await searchParams;
   return (
     <main className="grid min-h-dvh place-items-center bg-canvas p-5">
       <form
@@ -14,6 +15,7 @@ export default async function Login({
         className="w-full max-w-sm space-y-5 rounded-2xl border border-line bg-white p-7 shadow-sm"
       >
         {proposalId(approvalId) && <input type="hidden" name="approvalId" value={approvalId}/>}
+        {typeof mcp==="string" && authorization(mcp) && <input type="hidden" name="mcp" value={mcp}/>}
         <h1 className="text-3xl font-bold tracking-tight text-brand-700">
           lifehub.
         </h1>{changed&&<p role="status" className="text-sm text-brand-700">비밀번호가 변경되었습니다. 새 비밀번호로 로그인하세요.</p>}

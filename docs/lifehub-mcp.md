@@ -1,0 +1,34 @@
+# Lifehub MCP 연결
+
+Lifehub MCP는 Streamable HTTP로 14개 도구를 제공한다. ChatGPT용 REST 키는 Lifehub 서버 내부에서만 사용한다. 외부 클라이언트는 OAuth 2.1과 PKCE로 받은 토큰을 사용한다. 기존 REST 키를 MCP 토큰으로 사용할 수 없다.
+
+## 개발 환경
+
+1. 개발 DB인지 확인하고 `db/018-assistant.sql`, `db/019-external-proposals.sql`, `db/020-mcp-grants.sql`을 순서대로 적용한다. 앞선 SQL이 이미 적용됐다면 020만 실행한다.
+2. 개발용 `.env.local`에 기존 `DATABASE_URL`, `APP_PASSWORD`, `EXTERNAL_API_KEY_CHATGPT`와 `LIFEHUB_MCP_ORIGIN=http://127.0.0.1:3000`을 설정한다. 상세 조회가 필요할 때만 `EXTERNAL_API_DETAIL_CLIENTS`에 `chatgpt`를 포함한다.
+3. `npm.cmd run dev`로 실행한다. MCP 주소는 `http://127.0.0.1:3000/mcp`다. `localhost`와 `127.0.0.1`은 서로 다른 주소이므로 하나로 통일한다.
+4. 개발 서버를 실행한 상태에서 `node tests/mcp-smoke.mjs <확인한 개발 DB 호스트명>`을 실행한다. 브라우저를 별도로 지정하려면 `CHROMIUM_PATH`에 Chrome 실행 파일 경로를 설정한다. 테스트는 로그인, 동의, 코드 교환, 읽기, 시험 일정 제안과 취소, 토큰 갱신·폐기, 읽기 전용 권한을 검증한다. 콜백은 로컬에서 확인하며 ChatGPT에 코드를 보내지 않는다.
+
+## 연결 방식
+
+서버는 `/.well-known/oauth-protected-resource/mcp`와 `/.well-known/oauth-authorization-server`에서 설정을 제공한다. 등록 방식은 ChatGPT의 고정 Client ID Metadata Document(CIMD)다. `https://chatgpt.com/oauth/client.json`과 `https://chatgpt.com/connector_platform_oauth_redirect`만 허용하며, 서버가 해당 문서에 등록된 리디렉션 및 공개 클라이언트 지원을 확인한다. 로그인 후 사용자가 연결을 허용하면 일회용 코드가 발급된다. 토큰 교환에는 S256 PKCE와 정확한 리소스 주소가 필요하다.
+
+- `lifehub.read`는 사람·식당·일정·경조사 목록과 기본 단건 조회를 허용한다.
+- `lifehub.detail`은 요청한 단건 상세 필드를 추가로 허용한다. REST 키에도 상세 권한이 있어야 한다.
+- `lifehub.propose`는 등록·수정 제안 및 상태 조회를 허용한다. 삭제나 승인 실행 도구는 없다.
+- 연결 요청에서 범위를 생략하면 기본 조회만 허용한다. 모든 작업을 쓰려면 세 범위를 함께 요청한다.
+- 코드는 5분간 한 번만 쓸 수 있다. 접근 토큰은 1시간, 갱신 토큰은 30일간 유효하다. 갱신할 때 두 토큰을 모두 교체한다. 토큰과 코드는 해시로만 저장한다. 비밀번호 변경 시 이전 연결은 무효화된다. `POST /mcp/revoke`에 `client_id`와 `token`을 폼 형식으로 보내 연결을 폐기할 수 있다.
+
+기록의 필드와 중복 처리, 승인 규칙은 [Lifehub 외부 AI 사용 설명서](lifehub-manual-for-ai.md)를 따른다.
+
+## 향후 웹과 모바일에서 사용하기
+
+로컬 개발 서버는 ChatGPT 웹이나 휴대폰에서 접근할 수 없다. 실제 연결에는 승인된 HTTPS 환경이 필요하다. 개발 브랜치에 공개 테스트를 계획한다면 운영 데이터 복사본을 공개하지 않고 별도 시험용 자료와 키를 사용한다.
+
+1. 배포할 환경의 DB에 020을 적용하고 서버 환경변수 `LIFEHUB_MCP_ORIGIN`을 해당 환경의 HTTPS 원본 주소로 설정한다. 경로나 마지막 슬래시를 붙이지 않는다. 값을 설정하지 않으면 MCP는 비활성화된다. 개발 비밀번호와 키는 재사용하지 않는다.
+2. ChatGPT 웹에서 **Plugins → + → Add custom MCP server**로 이동한다. 해당 메뉴는 계정과 워크스페이스 권한에 따라 달라진다. 서버 URL은 설정한 HTTPS 주소 뒤에 `/mcp`를 붙인 값이다.
+3. OAuth와 CIMD를 사용한다. ChatGPT가 표시하는 클라이언트 주소와 콜백이 위 고정 주소와 일치하는지 확인한다. 서버에는 외부 AI용 REST 키를 붙여넣지 않는다.
+4. Lifehub에 로그인하고 연결 허용을 선택한다. 설치한 플러그인을 새 대화에서 @로 선택하고 식당 조회부터 확인한다. 제안의 링크를 열면 별도의 웹 승인 화면이 표시된다.
+5. 같은 계정의 모바일 앱에서 플러그인 사용 가능 여부와 도구 호출을 확인한다. 모바일 접근은 계정의 플러그인 지원에 따라 달라진다.
+
+[ChatGPT MCP 연결 안내](https://developers.openai.com/api/docs/guides/custom-mcp-server) · [OAuth 인증 안내](https://developers.openai.com/plugins/build/auth)

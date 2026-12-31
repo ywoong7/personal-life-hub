@@ -8,6 +8,7 @@ Node.js 24에서 프로젝트 루트의 PowerShell을 사용한다. 최초 설�
 | 타입 검사 | npm.cmd run typecheck |
 | 빌드 | npm.cmd run build |
 | 빌드 실행 | npm.cmd run start |
+| MCP 연결 테스트 | node tests/mcp-smoke.mjs <개발 DB 호스트명> (docs/lifehub-mcp.md 참조) |
 | 데이터 테스트 | npm.cmd run test:e2e -- tests/data.spec.ts |
 | 화면 테스트 | npm.cmd run test:e2e -- tests/lifehub.spec.ts |
 
