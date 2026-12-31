@@ -1,0 +1,113 @@
+import { db, readHub, writeHub } from "@/lib/data/database";
+import { collectPersonTags } from "@/lib/person-tags";
+import { uniqueStrings } from "@/lib/contacts";
+import { storedSchedule } from "@/lib/data/stored-schedule";
+import { CalendarConflict } from "../schedule/google";
+import { saveSchedule } from "../schedule/service";
+import type { Proposal } from "./tools";
+
+export async function propose(session: string, proposal: Proposal) {
+  const id = crypto.randomUUID();
+  const sql = db();
+  await sql`delete from assistant_proposals where expires_at < now()-interval '1 day'`;
+  const [row] = await sql`insert into assistant_proposals(id,session_hash,payload)
+ values(${id},${session},${JSON.stringify(proposal)}::text::jsonb) returning expires_at`;
+  const { label, before, after } = proposal;
+  return { card: { id, label, before, after, expires: row.expires_at } };
+}
+
+export async function approve(session: string, id: string, action: "execute" | "cancel") {
+  const sql = db();
+  const [row] =
+    await sql`select state,expires_at<=now() as expired from assistant_proposals where id=${id} and session_hash=${session}`;
+  if (!row) return { state: "invalid", message: "이 세션의 제안을 찾을 수 없습니다." };
+  if (row.state === "done") return { state: "done", message: "이미 저장되었습니다." };
+  if (row.state === "cancelled") return { state: "cancelled", message: "취소된 제안입니다." };
+  if (row.expired) {
+    await sql`update assistant_proposals set state='expired',payload=null where id=${id} and session_hash=${session} and state in ('pending','retry')`;
+    return { state: "expired", message: "확인 시간이 지났습니다. 다시 요청해 주세요." };
+  }
+  if (row.state === "conflict")
+    return { state: "conflict", message: "기록이 바뀌었습니다. 다시 조회하고 새 제안을 확인해 주세요." };
+  if (action === "cancel") {
+    const result = await sql`update assistant_proposals set state='cancelled',payload=null
+   where id=${id} and session_hash=${session} and state='pending' and expires_at>now()`;
+    return result.count
+      ? { state: "cancelled", message: "취소했습니다." }
+      : { state: "retry", message: "처리 상태를 확인해 주세요." };
+  }
+  // Commit the first attempt before contacting Google. A retry must reconcile the remote event.
+  const [claimed] = await sql`update assistant_proposals set state='executing'
+  where id=${id} and session_hash=${session} and state in ('pending','retry','executing') and expires_at>now()
+  returning payload`;
+  if (!claimed) {
+    const [latest] =
+      await sql`select state from assistant_proposals where id=${id} and session_hash=${session}`;
+    if (latest?.state === "done") return { state: "done", message: "이미 저장되었습니다." };
+    if (latest?.state === "cancelled") return { state: "cancelled", message: "취소된 제안입니다." };
+    return { state: "retry", message: "처리 상태를 다시 확인해 주세요." };
+  }
+  const proposal = claimed.payload as Proposal;
+  try {
+    return await sql.begin(async (tx) => {
+      const [lock] =
+        await tx`select state,expires_at<=now() as expired from assistant_proposals where id=${id} and session_hash=${session} for update`;
+      if (lock.state === "done") return { state: "done", message: "이미 저장되었습니다." };
+      if (lock.expired || lock.state !== "executing")
+        return { state: "expired", message: "제안을 다시 확인해 주세요." };
+      const hub = await readHub(tx);
+      if (hub.revision !== proposal.revision) throw new CalendarConflict();
+      if (proposal.kind === "schedule") {
+        const item = proposal.item;
+        const [revision] = await tx`select revision::text from hub_state for share`;
+        if (
+          revision.revision !== proposal.revision ||
+          item.people.some((id) => !hub.people.some((p) => p.id === id))
+        )
+          throw new CalendarConflict();
+        await saveSchedule(tx, item, proposal.connected, row.state !== "pending");
+      } else {
+        if (proposal.kind === "person") {
+          hub.people.unshift(proposal.item);
+          hub.personTags = collectPersonTags(hub.people, hub.personTags);
+        } else {
+          hub.restaurants.unshift(proposal.item);
+          hub.cuisines = uniqueStrings([
+            ...hub.cuisines,
+            ...proposal.item.cuisines.filter((c) => c !== proposal.item.cuisineCategory),
+          ]);
+        }
+        if (!(await writeHub(hub, tx))) throw new CalendarConflict();
+      }
+      await tx`update assistant_proposals set state='done',payload=null where id=${id}`;
+      return { state: "done", message: "저장했습니다." };
+    });
+  } catch (error) {
+    if (!(error instanceof CalendarConflict)) {
+      await sql`update assistant_proposals set state='retry' where id=${id} and state='executing'`;
+      return {
+        state: "retry",
+        message: "저장 결과를 확인하지 못했습니다. 다시 실행해 반영 여부를 확인해 주세요.",
+      };
+    }
+    await sql`update assistant_proposals set state='conflict',payload=null where id=${id} and state='executing'`;
+    let current = "";
+    if (proposal.kind === "schedule") {
+      const [latest] =
+        await sql`select data,version,restaurant_id from schedules where id=${proposal.item.id}`;
+      if (latest) {
+        const event = storedSchedule({
+          data: latest.data,
+          version: latest.version,
+          restaurant_id: latest.restaurant_id,
+        });
+        current = "\n현재 일정  " + event.title + " " + event.start + " ~ " + event.end;
+      }
+    }
+    return {
+      state: "conflict",
+      message:
+        "기록 또는 캘린더 연결이 변경되었습니다. 다시 조회하고 새 제안을 확인해 주세요." + current,
+    };
+  }
+}

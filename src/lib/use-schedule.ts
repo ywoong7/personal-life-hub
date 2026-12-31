@@ -27,11 +27,14 @@ export function useSchedule(month:string){
     void load()
     const sync=setInterval(load,300000)
     const clock=setInterval(()=>setNow(seoul()),15000)
+    const refreshSchedule=()=>refresh(v=>v+1)
+    window.addEventListener("hub-schedule-updated",refreshSchedule)
     window.addEventListener("focus",load)
     return ()=>{
       request++
       clearInterval(sync)
       clearInterval(clock)
+      window.removeEventListener("hub-schedule-updated",refreshSchedule)
       window.removeEventListener("focus",load)
     }
   },[month,revision])

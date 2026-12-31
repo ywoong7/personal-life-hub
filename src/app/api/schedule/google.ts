@@ -152,15 +152,15 @@ async function syncLunarBirthdays(request:Awaited<ReturnType<typeof calendar>>){
   }
 }
 
-export async function syncGoogle(refresh_token:string,month:string,stored:Schedule[]){
+export async function syncGoogle(refresh_token:string,month:string,stored:Schedule[],readOnly=false,to?:string){
   const get=await calendar(refresh_token)
-  await syncLunarBirthdays(get)
+  if(!readOnly)await syncLunarBirthdays(get)
   const [year,m]=month.split("-").map(Number)
   const query=new URLSearchParams({
     singleEvents:"true",timeZone:"Asia/Seoul",maxResults:"2500",
     // Include the adjacent days of weeks that cross a month boundary.
     timeMin:new Date(Date.UTC(year,m-1,1-6)).toISOString().slice(0,10)+"T00:00:00+09:00",
-    timeMax:new Date(Date.UTC(year,m,7)).toISOString().slice(0,10)+"T00:00:00+09:00",
+    timeMax:to?new Date(Date.parse(to)+86400000).toISOString().slice(0,10)+"T00:00:00+09:00":new Date(Date.UTC(year,m,7)).toISOString().slice(0,10)+"T00:00:00+09:00",
     fields:"nextPageToken,items(id,summary,status,start,end,etag,organizer(self),attendees(email,self,responseStatus),attendeesOmitted,locked,eventType,extendedProperties)"
   })
   const results=new Map<string,Schedule>()
@@ -187,7 +187,7 @@ export async function syncGoogle(refresh_token:string,month:string,stored:Schedu
   }
   // PostgreSQL JSONB can reorder object keys without changing the event.
   const changed=stored.filter(e=>e.google && !isDeepStrictEqual(results.get(e.id),e))
-  if(changed.length)await db().begin(async sql=>{
+  if(!readOnly&&changed.length)await db().begin(async sql=>{
     for(const old of changed){
       const event=results.get(old.id)!
       const {restaurantId,...payload}=event

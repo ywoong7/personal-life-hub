@@ -59,9 +59,15 @@ async function readSnapshot(sql: postgres.TransactionSql): Promise<Hub> {
             tags: tags.filter((t) => t.group_id === g.id).map((t) => t.name),
           })),
         },
-        people: people.map(({ profile, ...p }) => ({ ...profile, ...p })),
+        people: people.map(({ profile, ...p }) => ({
+          ...profile, ...p,
+          createdAt: new Date(p.createdAt).toISOString(),
+          updatedAt: new Date(p.updatedAt).toISOString(),
+        })),
         restaurants: restaurants.map((r) => ({
           ...r,
+          createdAt: new Date(r.createdAt).toISOString(),
+          updatedAt: new Date(r.updatedAt).toISOString(),
           cuisineCategory: r.cuisines[0],
         })),
       };

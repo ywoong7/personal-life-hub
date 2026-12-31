@@ -1,4 +1,5 @@
 "use client";
+import { Assistant } from "./assistant";
 import { ContactTimer } from "./contact-timer";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -16,6 +17,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen">
       <ContactTimer />
+      <Assistant />
       <header className="flex items-center justify-between border-b border-line bg-white px-5 py-3.5 md:hidden">
         <Brand />
         <span className="flex items-center gap-1.5 text-xs font-medium text-muted"><HardDrive size={14} /> Neon DB</span>{logout}

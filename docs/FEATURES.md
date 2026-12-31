@@ -2,6 +2,8 @@
 
 | 기능 | 먼저 볼 파일 |
 | --- | --- |
+| AI 비서 | src/components/assistant.tsx, src/app/api/assistant, src/app/api/schedule/service.ts |
+| 실시간 음성 조회 | src/components/live-assistant.ts, src/app/api/assistant/live/route.ts, public/assistant-mic.js |
 | 노트/할 일 | src/app/notes, src/app/api/notes/route.ts, src/lib/notes.ts |
 | 일정과 만남 | src/app/schedule, src/app/api/schedule, src/lib/schedule.ts |
 | 사람 목록·검색·필터 | src/app/people/people-screen.tsx |
