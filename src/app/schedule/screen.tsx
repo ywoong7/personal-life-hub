@@ -5,7 +5,7 @@ import {PageHeader} from "@/components/page-ui"
 import {useCollection} from "@/lib/use-collection"
 import {repositories} from "@/lib/data"
 import {displayBirthday} from "@/lib/birthdays"
-import {birthdays,newSchedule,type Schedule} from "@/lib/schedule"
+import {restaurantLabel,birthdays,newSchedule,type Schedule} from "@/lib/schedule"
 import {useSchedule} from "@/lib/use-schedule"
 import {Editor} from "./editor"
 
@@ -162,12 +162,15 @@ export function ScheduleScreen({initialDate,initialHolidays,connectionFailed}:{
         <h2 className="text-lg font-bold">{m}월 {Number(date.slice(-2))}일</h2>
         {koreanHoliday(date)&&<p className="font-semibold text-red-700">{koreanHoliday(date)}</p>}
         {birthdaysByDay.get(date)?.map(p=><div key={p.id} className="flex gap-2 rounded-xl bg-pink-50 p-3 text-pink-800"><Cake size={20}/>{p.name} 생일 · {displayBirthday(p.birthday!)}</div>)}
-        {selected.map(e=><button key={e.id} onClick={()=>setEditing(e)} className="block w-full rounded-xl border border-line p-4 text-left hover:bg-canvas">
+        {selected.map(e=>{
+          const place=data?.restaurants?.find(r=>r.id===e.restaurantId)
+          return <button key={e.id} onClick={()=>setEditing(e)} className="block w-full rounded-xl border border-line p-4 text-left hover:bg-canvas">
           <span className="block text-sm text-brand-700">{!e.allDay&&e.start.slice(11)+" ~ "+e.end.slice(11)+" · "}{e.google?"Google":"라이프 허브"}</span>
           <strong className="block break-words">{eventTitle(e)}</strong>
-          <span className="text-sm text-muted">{[e.kind,...people.filter(p=>e.people.includes(p.id)).map(p=>p.name),e.cancelled?"만남 취소":e.kind&&e.people.length&&e.end<=now?"만남 기록됨":""].filter(Boolean).join(" · ")}</span>
+          <span className="text-sm text-muted">{[e.kind,...people.filter(p=>e.people.includes(p.id)).map(p=>p.name),e.cancelled?"만남 취소":e.kind&&e.people.length&&e.end<=now?"만남 기록됨":e.kind&&e.people.length?"만남 예정":""].filter(Boolean).join(" · ")}</span>
+          {place&&<span className="block break-words text-sm text-brand-700">📍 {restaurantLabel(place)}</span>}
           {e.memo&&<p className="mt-2 whitespace-pre-wrap break-words text-sm">{e.memo}</p>}
-        </button>)}
+        </button>})}
         {!selected.length&&!birthdaysByDay.has(date)&&<p className="text-muted">{data?"등록된 일정이 없습니다.":"불러오는 중"}</p>}
         {data?.events.some(e=>e.removed)&&<details><summary className="cursor-pointer text-sm text-muted">삭제·취소된 일정과 메모</summary>
           {data.events.filter(e=>e.removed).map(e=><button key={e.id} className="block py-2 text-left" onClick={()=>setEditing(e)}>{e.start.slice(0,10)} · {e.title}</button>)}

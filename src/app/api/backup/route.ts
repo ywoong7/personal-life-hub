@@ -13,10 +13,10 @@ async function snapshot(sql: TransactionSql) {
   const notes = await sql<SavedNote[]>`select id,kind,content,title,url,tags,coalesce(due_date::text,'') as due,
     is_done as done,is_pinned as pinned,created_at as "createdAt",updated_at as "updatedAt",version
     from notes order by id`;
-  const rows = await sql`select data,version from schedules order by id`;
+  const rows = await sql`select data,version,restaurant_id from schedules order by id`;
   const people = new Map(hub.people.map(p => [p.id, p.name]));
   const schedules = rows.map(row => {
-    const event = storedSchedule({ data: row.data, version: row.version });
+    const event = storedSchedule({data:row.data,version:row.version,restaurant_id:row.restaurant_id});
     const ids = new Set([...event.people, ...Object.keys(event.personal)]);
     const attendeeNames = Object.fromEntries(Array.from(ids, id => [id, people.get(id) ?? event.attendeeNames?.[id] ?? id]));
     return { ...event, attendeeNames };
@@ -89,10 +89,12 @@ async function restore(sql: TransactionSql, input: Restore) {
   }
   if (selected.includes("schedules") && file.schedules) {
     const people = new Map(hub.people.map(p => [p.id,p.name]));
+    const places = new Set(hub.restaurants.map(r=>r.id));
     const saved = new Map(archive.schedules!.map(e => [e.id,e]));
     for (const event of file.schedules) {
       const old = saved.get(event.id);
       const next = restoredEvent(event, old);
+      if(next.restaurantId && !places.has(next.restaurantId))next.restaurantId=old?.restaurantId??null;
       for (const [schedule, from, to] of assignments) {
         if (schedule !== event.id) continue;
         if (!people.has(to) || !next.people.includes(from) || next.people.includes(to)) throw Error();
@@ -110,9 +112,10 @@ async function restore(sql: TransactionSql, input: Restore) {
         result.skipped++;
         continue;
       }
-      const data = JSON.stringify(next);
-      await sql`insert into schedules(id,data) values(${next.id},${data}::text::jsonb)
-        on conflict(id) do update set data=excluded.data,version=schedules.version+1`;
+      const {restaurantId,...payload}=next;
+      const data = JSON.stringify(payload);
+      await sql`insert into schedules(id,restaurant_id,data) values(${next.id},${restaurantId??null},${data}::text::jsonb)
+        on conflict(id) do update set restaurant_id=excluded.restaurant_id,data=excluded.data,version=schedules.version+1`;
       result.schedules++;
       if (next.google && !old) result.archived++;
     }

@@ -1,5 +1,13 @@
 # 저장 구조와 변경 시 주의점
 
+## 식당 특징
+
+db/017-restaurant-features.sql은 hub_state.restaurant_features에 빠른 선택 목록과 숨김 상태를 저장한다. 식당별 태그는 details.tags에 유지하며 전체 및 식당 JSON 백업에 목록을 포함한다.
+
+## 일정과 식당
+
+db/016-schedule-restaurant.sql을 적용하면 schedules.restaurant_id에 선택한 식당 ID를 저장한다. 식당 삭제 시 연결만 해제한다. 일정 백업에는 restaurantId를 포함한다. 방문 일정 수는 종료된 미취소·미삭제 일정 기준으로 계산한다.
+
 ## 경조사와 인사
 
 db/015-person-events.sql을 적용한 뒤 /api/person-events에서 조회하고 저장한다. person_occasions는 행사, person_events는 개인별 기록, greeting_targets는 행사별 명단이다. 신정·설날·추석 명단은 연도별로 독립적으로 관리한다. 연락처의 신정 대상 체크와 새해인사 탭의 신정 명단은 같은 greeting_targets 행을 사용한다. 설날과 추석의 올해 신정 명단 필터는 해당 연도 신정 대상을 표시한다. 지난해 명단 필터는 직전 연도 같은 행사 대상을 표시하며 개별 선택할 수 있다. 지난해 명단 추가는 같은 행사에서 빠진 대상만 추가한다.

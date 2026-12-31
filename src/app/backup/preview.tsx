@@ -21,7 +21,7 @@ type Props = {
 function details(event: Schedule) {
   const people = event.people.map(id => event.attendeeNames?.[id] ?? id).join(", ");
   return [event.title, event.start + " ~ " + event.end, event.removed ? "삭제 보관" : "",
-    event.allDay ? "종일" : "", event.cancelled ? "취소" : "", event.kind, people, event.memo,
+    event.allDay ? "종일" : "", event.cancelled ? "취소" : "", event.kind, people, event.restaurantId, event.memo,
     ...Object.entries(event.personal).map(([id,text]) => (event.attendeeNames?.[id] ?? id) + " · " + text)
   ].filter(Boolean).join("\n");
 }

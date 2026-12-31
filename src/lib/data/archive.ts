@@ -1,3 +1,4 @@
+import {validFeatures} from "./hub";
 import { valid, type Note } from "../notes";
 import { validSchedule, type Schedule } from "../schedule";
 import { parseBackup, validateBackup, type AnyBackup, type BackupScope } from "./backup";
@@ -57,6 +58,7 @@ export function validateArchive(file: Archive) {
     validateBackup(file.hub);
     if ("food" in file.hub) {
       const food = file.hub.food as Record<string, unknown>;
+      if (food?.features!==undefined&&!validFeatures(food.features))throw Error("식당 특징 형식 오류");
       if (!food || !["areas","categories","cuisines"].every(key => {
         const items = food[key];
         return Array.isArray(items) && items.every(item => typeof item === "string" && item.trim());
@@ -89,7 +91,7 @@ export function noteFields(n: SavedNote) {
 }
 
 export function meeting(e: Schedule) {
-  return { kind:e.kind, people:e.people, memo:e.memo, personal:e.personal, cancelled:e.cancelled };
+  return { restaurantId:e.restaurantId??null, kind:e.kind, people:e.people, memo:e.memo, personal:e.personal, cancelled:e.cancelled };
 }
 
 export function scheduleFields(e: Schedule) {
@@ -98,6 +100,7 @@ export function scheduleFields(e: Schedule) {
 
 export function restoredEvent(incoming: Schedule, current?: Schedule): Schedule {
   const attendeeNames = incoming.attendeeNames;
+  if(incoming.restaurantId===undefined)incoming={...incoming,restaurantId:current?.restaurantId??null};
   if (incoming.google && current) return { ...current, ...meeting(incoming), attendeeNames };
   return {
     id:incoming.id, google:incoming.google, version:current?.version ?? 0,

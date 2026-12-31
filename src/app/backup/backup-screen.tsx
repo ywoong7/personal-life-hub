@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArchiveRestore, CalendarDays, Database, Download, FileUp, NotebookPen, ShieldAlert, UsersRound, Utensils } from "lucide-react";
 import { localDate } from "@/lib/dates";
 import { parseCsv } from "@/lib/contact-backup";
-import { readBackup, peopleCsvBackup, restaurantCsvBackup, exportRestaurantCsv, RESTAURANT_CSV_COLUMNS, type RestoreMode } from "@/lib/data/backup";
+import { readBackup, peopleCsvBackup, restaurantCsvBackup, exportRestaurantCsv, isRestaurantCsvHeader, type RestoreMode } from "@/lib/data/backup";
 import { available, legacy, names, parseArchive, sections, selectArchive, type Archive, type Section, type Selection, type Snapshot } from "@/lib/data/archive";
 import { Preview, type Assignment } from "./preview";
 
@@ -89,7 +89,7 @@ export function BackupScreen(){
       const content=await file.text();
       if(file.name.toLowerCase().endsWith(".csv")){
         const header=parseCsv(content)[0];
-        const data=header?.join(",")===RESTAURANT_CSV_COLUMNS.join(",")?restaurantCsvBackup(content):peopleCsvBackup(content);
+        const data=isRestaurantCsvHeader(header)?restaurantCsvBackup(content):peopleCsvBackup(content);
         await prepare(file.name,legacy(data));
       }else await prepare(file.name,parseArchive(content));
     }).finally(()=>{if(fileInput.current)fileInput.current.value="";});

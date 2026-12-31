@@ -52,6 +52,9 @@ function validRestaurant(v: unknown): v is Restaurant {
     ["visited","planned","unknown"].includes(v.status as string) &&
     (v.rating === null || [1,2,3,4,5].includes(v.rating as number)) &&
     object(v.details) && strings(v.details.tags) &&
+    (v.details.businessCheckedOn===undefined || v.details.businessCheckedOn==="" ||
+      typeof v.details.businessCheckedOn==="string" && /^\d{4}-\d{2}-\d{2}$/.test(v.details.businessCheckedOn) &&
+      Number.isFinite(Date.parse(v.details.businessCheckedOn)) && new Date(v.details.businessCheckedOn).toISOString().slice(0,10)===v.details.businessCheckedOn) &&
     stringFields(v.details, Object.keys(emptyRestaurantDetails()).filter(k => k !== "tags"));
 }
 export function validateBackup(v: unknown): AnyBackup {
@@ -176,15 +179,19 @@ export function restoreBackup(incoming:AnyBackup, mode:RestoreMode,storage:Stora
 }
 
 /** Flat database-import CSV. Array columns use JSON arrays (PostgreSQL jsonb). */
-export const RESTAURANT_CSV_COLUMNS = "id name area sub_location cuisine_category cuisines room_availability status rating review recommended_menu address phone price_info recommended_by feature_notes tags map_link information_date business_verification source_label source_row_id".split(" ");
+const originalRestaurantColumns = "id name area sub_location cuisine_category cuisines room_availability status rating review recommended_menu address phone price_info recommended_by feature_notes tags map_link information_date business_verification source_label source_row_id".split(" ");
+export const RESTAURANT_CSV_COLUMNS = [...originalRestaurantColumns,"business_checked_on"];
+export function isRestaurantCsvHeader(header?:string[]) {
+  return !!header && [originalRestaurantColumns,RESTAURANT_CSV_COLUMNS].some(columns=>header.join(",")===columns.join(","));
+}
 export function exportRestaurantCsv(restaurants:Restaurant[]) {
-  const rows=restaurants.map(r=>[r.id,r.name,r.area,r.subLocation,r.cuisineCategory,JSON.stringify(r.cuisines),r.roomAvailability,r.status,r.rating===null?"":String(r.rating),r.review,r.recommendedMenu,r.details.address,r.details.phone,r.details.priceInfo,r.details.recommendedBy,r.details.featureNotes,JSON.stringify(r.details.tags),r.details.mapLink,r.details.informationDate,r.details.businessVerification,r.details.sourceLabel,r.details.sourceRowId]);
+  const rows=restaurants.map(r=>[r.id,r.name,r.area,r.subLocation,r.cuisineCategory,JSON.stringify(r.cuisines),r.roomAvailability,r.status,r.rating===null?"":String(r.rating),r.review,r.recommendedMenu,r.details.address,r.details.phone,r.details.priceInfo,r.details.recommendedBy,r.details.featureNotes,JSON.stringify(r.details.tags),r.details.mapLink,r.details.informationDate,r.details.businessVerification,r.details.sourceLabel,r.details.sourceRowId,r.details.businessCheckedOn??""]);
   const quote=(v:string)=>'"'+v.replace(/"/g,'""')+'"';
   return [RESTAURANT_CSV_COLUMNS.join(","),...rows.map(row=>row.map(quote).join(","))].join("\r\n");
 }
 export function parseRestaurantCsv(text: string, stamp = new Date().toISOString()): Restaurant[] {
   const [header,...rows] = parseCsv(text);
-  if (!header || header.join(",")!==RESTAURANT_CSV_COLUMNS.join(",")) throw new Error("Lifehub 식당 이전용 CSV의 열 이름이 맞지 않습니다.");
+  if (!header || !isRestaurantCsvHeader(header)) throw new Error("Lifehub 식당 이전용 CSV의 열 이름이 맞지 않습니다.");
   const records = rows.map((row,i)=>{
     if(row.length!==header.length)throw new Error(`CSV ${i+2}행의 열 개수가 맞지 않습니다.`);
     const c = Object.fromEntries(header.map((key,j)=>[key,row[j]]));
@@ -195,7 +202,8 @@ export function parseRestaurantCsv(text: string, stamp = new Date().toISOString(
       cuisineCategory:c.cuisine_category,cuisines,roomAvailability:c.room_availability,status:c.status,rating:c.rating===""?null:Number(c.rating),
       review:c.review,recommendedMenu:c.recommended_menu,details:{address:c.address,phone:c.phone,priceInfo:c.price_info,
         recommendedBy:c.recommended_by,featureNotes:c.feature_notes,tags,mapLink:c.map_link,informationDate:c.information_date,
-        businessVerification:c.business_verification,sourceLabel:c.source_label,sourceRowId:c.source_row_id}
+        businessVerification:c.business_verification,sourceLabel:c.source_label,sourceRowId:c.source_row_id,
+        ...(c.business_checked_on?{businessCheckedOn:c.business_checked_on}:{})}
     };
     if(!validRestaurant(r))throw new Error(`CSV ${i+2}행에 잘못된 식당 기록이 있습니다.`);
     return r;

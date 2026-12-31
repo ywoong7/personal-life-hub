@@ -1,7 +1,7 @@
 import postgres from "postgres";
 import { DEFAULT_SOURCES, normalizePhone } from "@/lib/contacts";
 import type { Restaurant } from "@/types/entities";
-import type { Hub } from "./hub";
+import {validFeatures,type Hub} from "./hub";
 import { validateBackup } from "./backup";
 import { relationGroups } from "../person-tags";
 
@@ -27,7 +27,7 @@ export async function readHub(transaction?: postgres.TransactionSql) {
 
 async function readSnapshot(sql: postgres.TransactionSql): Promise<Hub> {
       const [[state], groups, tags, people, restaurants, accounts] = await Promise.all([
-        sql`select revision::text from hub_state`,
+        sql`select revision::text,restaurant_features from hub_state`,
         sql`select id,name from relation_groups order by position`,
         sql`select kind,name,group_id from tags order by position,id`,
         sql`select p.id,p.name,profile,birthday,last_met::text as "lastMet",notes,created_at as "createdAt",updated_at as "updatedAt",
@@ -47,6 +47,7 @@ async function readSnapshot(sql: postgres.TransactionSql): Promise<Hub> {
         version: 1,
         exportedAt: new Date().toISOString(),
         revision: state.revision,
+        features: state.restaurant_features,
         areas: names("areas"),
         categories: names("categories"),
         cuisines: names("cuisines"),
@@ -102,9 +103,10 @@ export async function writeHub(h: Hub, transaction?: postgres.TransactionSql) {
   )
     throw Error();
 
+  if(h.features!==undefined&&!validFeatures(h.features))throw Error("식당 특징 형식 오류");
   async function save(sql: postgres.TransactionSql) {
     const [row] =
-      await sql`update hub_state set revision=revision+1 where revision=${h.revision} returning revision::text`;
+      await sql`update hub_state set revision=revision+1,restaurant_features=coalesce(${h.features?JSON.stringify(h.features):null}::text::jsonb,restaurant_features) where revision=${h.revision} returning revision::text`;
     if (!row) return null;
     // Bind serialized JSON as text so the driver does not JSON-encode it twice.
     const groupData = JSON.stringify(groups);

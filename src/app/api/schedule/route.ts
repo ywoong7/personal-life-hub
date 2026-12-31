@@ -25,8 +25,8 @@ export async function GET(req:Request){
   let error=false
   let authorizationRequired=false
   for(let attempt=0;attempt<2;attempt++){
-    const rows=await db()`select data,version from schedules`
-    events=rows.map(row=>storedSchedule({data:row.data,version:row.version}))
+    const rows=await db()`select data,version,restaurant_id from schedules`
+    events=rows.map(row=>storedSchedule({data:row.data,version:row.version,restaurant_id:row.restaurant_id}))
     if(!connection)break
     try{
       events=await syncGoogle(connection.refresh_token,month,events)
@@ -38,8 +38,9 @@ export async function GET(req:Request){
       if(!(cause instanceof CalendarConflict))await new Promise(resolve=>setTimeout(resolve,600))
     }
   }
+  const restaurants=await db()`select id,name,area,sub_location as "subLocation" from restaurants order by name`
   const holidays = koreanHolidaysForMonth(month)
-  return Response.json({events,holidays,error,authorizationRequired,connected:!!connection,configured:!!(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET && process.env.GOOGLE_REDIRECT_URI && process.env.GOOGLE_CONTACTS_KEY)},{headers:{"Cache-Control":"private, no-store"}})
+  return Response.json({events,restaurants,holidays,error,authorizationRequired,connected:!!connection,configured:!!(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET && process.env.GOOGLE_REDIRECT_URI && process.env.GOOGLE_CONTACTS_KEY)},{headers:{"Cache-Control":"private, no-store"}})
 }
 
 export async function PUT(req:Request){
@@ -53,9 +54,14 @@ export async function PUT(req:Request){
   const google=id.startsWith("google:")
   try{
     await db().begin(async sql=>{
-      const [row]=await sql`select data,version from schedules where id=${id} for update`
+      const [row]=await sql`select data,version,restaurant_id from schedules where id=${id} for update`
       if((row?.version??0)!==version)throw new CalendarConflict()
-      const previous=row?storedSchedule({data:row.data,version:row.version}):undefined
+      const previous=row?storedSchedule({data:row.data,version:row.version,restaurant_id:row.restaurant_id}):undefined
+      const restaurantId=input.restaurantId===undefined ? previous?.restaurantId??null : input.restaurantId
+      if(restaurantId){
+        const [place]=await sql`select id from restaurants where id=${restaurantId} for key share`
+        if(!place)throw new CalendarConflict()
+      }
       const [connection]=await sql`select refresh_token from calendar_connection`
       const publish=!!connection&&!google&&!deleting&&!previous?.removed
       const target=publish?"google:lifehub"+id.replaceAll("-",""):id
@@ -78,11 +84,12 @@ export async function PUT(req:Request){
       }else if(publish){
         event=await writeGoogle(connection.refresh_token,event,"create")
       }
-      const data=JSON.stringify(event)
+      const {restaurantId:_, ...payload}=event
+      const data=JSON.stringify(payload)
       if(row){
-        await sql`update schedules set id=${target},data=${data}::text::jsonb,version=version+1 where id=${id}`
+        await sql`update schedules set id=${target},restaurant_id=${restaurantId},data=${data}::text::jsonb,version=version+1 where id=${id}`
       }else{
-        await sql`insert into schedules(id,data) values(${target},${data}::text::jsonb)`
+        await sql`insert into schedules(id,restaurant_id,data) values(${target},${restaurantId},${data}::text::jsonb)`
       }
     })
     return new Response(null,{status:204})

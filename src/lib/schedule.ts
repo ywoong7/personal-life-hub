@@ -3,6 +3,7 @@ import type {Person} from "@/types/entities"
 export const kinds = ["점심","저녁","회의","아침","커피","기타"]
 export type Schedule = {
   id:string
+  restaurantId?:string|null
   title:string
   start:string
   end:string
@@ -36,6 +37,7 @@ export function validSchedule(event: Schedule) {
     /^(google:[a-zA-Z0-9_-]+|[a-f0-9-]{36})$/.test(event.id) &&
     event.google === event.id.startsWith("google:") &&
     Number.isSafeInteger(event.version) && event.version >= 0 &&
+    (event.restaurantId == null || typeof event.restaurantId === 'string' && !!event.restaurantId.trim()) &&
     typeof event.title === "string" && !!event.title.trim() &&
     date(event.start) && date(event.end) && event.start < event.end &&
     [event.allDay, event.removed, event.cancelled].every(v => typeof v === "boolean") &&
@@ -47,7 +49,7 @@ export function validSchedule(event: Schedule) {
 
 export function newSchedule(date: string, content = ""): Schedule {
   return {
-    id: crypto.randomUUID(), title: content.split("\n")[0].slice(0, 200),
+    id: crypto.randomUUID(), restaurantId:null, title: content.split("\n")[0].slice(0, 200),
     start: date + "T12:00", end: date + "T13:00", allDay: false,
     google: false, removed: false, cancelled: false, kind: "", people: [],
     memo: content, personal: {}, version: 0,
@@ -70,9 +72,35 @@ export function moveStart(event:Pick<Schedule,"start"|"end">,start:string){
   return {start,end:new Date(nextEnd).toISOString().slice(0,16)}
 }
 
+export type ScheduleRestaurant = {id:string; name:string; area:string; subLocation:string}
+
+export function restaurantLabel(place:ScheduleRestaurant){
+  const location = [place.area,place.subLocation].filter(Boolean).join(" · ")
+  return location ? place.name+" ("+location+")" : place.name
+}
+
+export function timeline(events:Schedule[], now:string){
+  const active = events.filter(e=>!e.cancelled && !e.removed)
+  return {
+    upcoming:active.filter(e=>e.end>now).sort((a,b)=>a.start.localeCompare(b.start)),
+    past:active.filter(e=>e.end<=now).sort((a,b)=>b.start.localeCompare(a.start))
+  }
+}
+
+export function visitedWith(events:Schedule[], now:string, personId:string){
+  const ids=new Set<string>()
+  for(const event of timeline(events,now).past){
+    if(event.restaurantId && event.people.includes(personId))ids.add(event.restaurantId)
+  }
+  return ids
+}
+
+export function personTimeline(person:Person, events:Schedule[], now:string){
+  return timeline(events.filter(e=>e.kind && e.people.includes(person.id)),now)
+}
+
 export function history(person:Person, events:Schedule[], now:string){
-  return events.filter(e=>!e.cancelled && !e.removed && e.end<=now && e.kind && e.people.includes(person.id))
-    .sort((a,b)=>b.start.localeCompare(a.start))
+  return personTimeline(person,events,now).past
 }
 
 export function birthdays(people:Person[], month:string){

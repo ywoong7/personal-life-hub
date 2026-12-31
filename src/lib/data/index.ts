@@ -41,6 +41,19 @@ export async function googlePerson(action:"create"|"delete", id:string, source:s
   if (!response.ok) throw Error("Google");
   return (await response.json()).status as string;
 }
+export const features = ()=>current?.features??[];
+export function changeFeatures(next:Hub["features"],rename?:{old:string;name:string}){
+  return edit(h=>{
+    h.features=next;
+    if(!rename)return;
+    for(const r of h.restaurants){
+      if(!r.details.tags.includes(rename.old))continue;
+      r.details.tags=[...new Set(r.details.tags.map(t=>t===rename.old?rename.name:t))];
+      r.updatedAt=new Date().toISOString();
+    }
+  });
+}
+
 export const food = (): FoodCatalog =>
   current ?? { areas: [], categories: [], cuisines: [] };
 async function edit<T>(fn: (draft: Hub) => T, eventLinks?: {personId:string; eventIds:string[]}, greeting?: GreetingChoice & {personId:string}) {

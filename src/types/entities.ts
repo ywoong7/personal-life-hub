@@ -71,6 +71,7 @@ export interface RestaurantDetails {
   tags: string[];
   mapLink: string;
   informationDate: string;
+  businessCheckedOn?: string;
   businessVerification: string;
   sourceLabel: string;
   sourceRowId: string;

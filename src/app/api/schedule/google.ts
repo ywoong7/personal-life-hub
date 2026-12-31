@@ -35,6 +35,7 @@ function merge(item:Event,old?:Schedule):Schedule {
     title:item.summary || "제목 없는 일정",
     start:allDay?item.start.date+"T00:00":seoul(item.start.dateTime!),
     end:allDay?item.end.date+"T00:00":seoul(item.end.dateTime!),
+    restaurantId:old?.restaurantId??null,
     cancelled:old?.cancelled??false,kind:old?.kind??"",people:old?.people??[],
     ...(old?.attendeeNames ? {attendeeNames:old.attendeeNames} : {}),
     memo:old?.memo??"",personal:old?.personal??{},version:old?.version??0
@@ -189,7 +190,8 @@ export async function syncGoogle(refresh_token:string,month:string,stored:Schedu
   if(changed.length)await db().begin(async sql=>{
     for(const old of changed){
       const event=results.get(old.id)!
-      const update=await sql`update schedules set data=${JSON.stringify(event)}::text::jsonb, version=version+1 where id=${old.id} and version=${old.version} returning version`
+      const {restaurantId,...payload}=event
+      const update=await sql`update schedules set data=${JSON.stringify(payload)}::text::jsonb, version=version+1 where id=${old.id} and version=${old.version} returning version`
       if(!update.length)throw new CalendarConflict()
       event.version=update[0].version
     }

@@ -1,3 +1,4 @@
+import { compareRestaurants, restaurantVisits, mapSearchQuery } from "../src/lib/restaurants";
 import { test, expect } from "@playwright/test";
 import { migratePerson, migrateRestaurant } from "../src/lib/data/migrations";
 import { findPhoneMatches, normalizePhone } from "../src/lib/contacts";
@@ -5,7 +6,7 @@ import { exportPeopleCsv, parsePeopleCsv, exportPeopleVCard, planPeopleImport } 
 import { createLocalRepository } from "../src/lib/data/local-storage";
 import { mockPeople, mockRestaurants } from "../src/lib/data/mock";
 import { available, compare, noteFields, parseArchive, restoredEvent, selectArchive, type Archive } from "../src/lib/data/archive";
-import { newSchedule } from "../src/lib/schedule";
+import { newSchedule, personTimeline, timeline, visitedWith } from "../src/lib/schedule";
 import type { Person } from "../src/types/entities";
 
 const stamp = "2025-01-01T00:00:00.000Z";
@@ -206,10 +207,16 @@ test("통합 백업: 반복 병합 중복 방지, 기존 식당 보존, 실패�
   expect([...map]).toEqual(before);
 });
 test("식당 이전 CSV: JSON 배열·2단계 위치·미평가·중복·식당만 교체",async()=>{
-  const {parseRestaurantCsv,restoreRestaurantCsv,readBackup,RESTAURANT_CSV_COLUMNS}=await import("../src/lib/data/backup");
-  const row=["test-id","가상 식당","대전청사","서현관","한식",'["한식"]',"yes","visited","","메모","국수","","","","","상세",'["모임"]',"","","","예시","1"];
+  const {exportRestaurantCsv,parseRestaurantCsv,restoreRestaurantCsv,readBackup,RESTAURANT_CSV_COLUMNS}=await import("../src/lib/data/backup");
+  const row=["test-id","가상 식당","대전청사","서현관","한식",'["한식"]',"yes","visited","","메모","국수","","","","","상세",'["모임"]',"","2020-08-14","","예시","1","2026-01-02"];
   const csv=RESTAURANT_CSV_COLUMNS.join(",")+"\r\n"+row.map(v=>'"'+v.replace(/"/g,'""')+'"').join(",");
   const records=parseRestaurantCsv(csv,stamp);
+  expect(records[0].details.businessCheckedOn).toBe("2026-01-02");
+  expect(parseRestaurantCsv(exportRestaurantCsv(records),stamp)).toEqual(records);
+  const legacy=csv.replace(",business_checked_on","").replace(',"2026-01-02"',"");
+  const old=parseRestaurantCsv(legacy,stamp)[0];
+  expect(old.details.informationDate).toBe("2020-08-14");
+  expect(old.details.businessCheckedOn).toBeUndefined();
   expect(records[0]).toMatchObject({name:"가상 식당",area:"대전청사",subLocation:"서현관",rating:null,details:{tags:["모임"],featureNotes:"상세"}});
   const map=new Map<string,string>();
   const storage={getItem:(k:string)=>map.get(k)??null,setItem:(k:string,v:string)=>{map.set(k,v);},removeItem:(k:string)=>{map.delete(k);}};
@@ -309,4 +316,45 @@ test("노트는 같은 ID의 상태 변경을 충돌로 구분하고 Google 일�
   const current = {...event,title:"변경",start:"2025-01-02T10:00",end:"2025-01-02T11:00",memo:"현재",etag:"latest"};
   expect(restoredEvent(event,current)).toEqual({...current,memo:"원본"});
   expect(restoredEvent(event).removed).toBe(true);
+});
+
+test("만남 예정과 방문 집계는 종료 시각, 취소, 삭제를 반영한다",()=>{
+  const person=mockPeople()[0];
+  const event={...newSchedule("2026-01-01"),kind:"점심",people:[person.id,"other"],restaurantId:"place"};
+  const solo={...event,id:"solo",people:[],kind:""};
+  const events=[event,solo,{...event,id:"cancelled",cancelled:true},{...event,id:"removed",removed:true}];
+  expect(personTimeline(person,events,event.start)).toEqual({past:[],upcoming:[event]});
+  expect(timeline(events,event.start).past).toHaveLength(0);
+  expect(personTimeline(person,events,event.end)).toEqual({past:[event],upcoming:[]});
+  expect(timeline(events,event.end)).toEqual({past:[event,solo],upcoming:[]});
+  expect(visitedWith(events,event.start,person.id).size).toBe(0);
+  expect(visitedWith([...events,{...event,restaurantId:"future",end:"2026-02-01T13:00"},
+    {...solo,restaurantId:"solo"},{...event,restaurantId:"cancelled",cancelled:true},
+    {...event,restaurantId:"removed",removed:true}],event.end,person.id)).toEqual(new Set(["place"]));
+  expect(restoredEvent(event).restaurantId).toBe("place");
+});
+
+test("카카오맵 검색은 주소를 우선하고 지역 별칭을 변환한다",()=>{
+  const place=mockRestaurants()[0];
+  const query=(area:string,subLocation="",address="")=>mapSearchQuery({...place,area,subLocation,details:{...place.details,address}});
+  expect(query("대전청사","서현관 남쪽")).toBe(place.name+" 대전");
+  expect(query("천안","불당동")).toBe(place.name+" 천안 불당동");
+  expect(query("불당동")).toBe(place.name+" 천안 불당동");
+  expect(query("천안")).toBe(place.name+" 천안");
+  expect(query("우리 동네")).toBe(place.name);
+  expect(query("대전청사","","대전 서구 한밭대로")).toBe(place.name+" 대전 서구 한밭대로");
+});
+
+test("방문 정렬은 종료된 일정만 집계하고 기록 없는 식당은 최근 등록순으로 뒤에 둔다",()=>{
+  const [a,b,c,d]=mockRestaurants();
+  c.createdAt="2024-01-01";
+  d.createdAt="2025-01-01";
+  const event={...newSchedule("2025-01-01"),restaurantId:a.id};
+  const events=[event,{...event,id:"second"},{...newSchedule("2025-02-01"),restaurantId:b.id},
+    {...event,restaurantId:c.id,cancelled:true},{...event,restaurantId:d.id,removed:true},
+    {...newSchedule("2027-01-01"),restaurantId:c.id}];
+  const stats=restaurantVisits(timeline(events,"2026-01-01T00:00").past);
+  expect([a,b,c,d].sort((x,y)=>compareRestaurants(x,y,"recent",stats))).toEqual([b,a,d,c]);
+  expect([a,b,c,d].sort((x,y)=>compareRestaurants(x,y,"frequency",stats))).toEqual([a,b,d,c]);
+  expect([a,b,c,d].sort((x,y)=>compareRestaurants(x,y,"oldest",stats))).toEqual([a,b,d,c]);
 });

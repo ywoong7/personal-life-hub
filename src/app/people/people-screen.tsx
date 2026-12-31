@@ -17,7 +17,7 @@ import { displayBirthday } from "@/lib/birthdays";
 import { PersonEvents } from "./person-events";
 import { ContactBackup } from "./contact-backup";
 
-import {history,type Schedule} from "@/lib/schedule";
+import {personTimeline,restaurantLabel,type Schedule} from "@/lib/schedule";
 import {useSchedule} from "@/lib/use-schedule";
 
 function meetingTitle({kind, title}: Schedule) {
@@ -25,10 +25,10 @@ function meetingTitle({kind, title}: Schedule) {
   return !kind || first === kind.trim() ? title : `${kind} · ${title}`;
 }
 
-function PersonCard({ person, onEdit, onDelete, events }: { events:React.ReactNode; person: Person & {meetings:Schedule[]}; onEdit: () => void; onDelete: () => void }) {
+function PersonCard({ person, onEdit, onDelete, events }: { events:React.ReactNode; person: Person & {meetings:Schedule[]; upcoming:Schedule[]; places:Map<string,string>}; onEdit: () => void; onDelete: () => void }) {
   const shades = ["bg-[#e4eee6] text-[#326347]", "bg-[#f4e9d7] text-[#8a5b26]", "bg-[#e7eaf7] text-[#515f8a]", "bg-[#f1e2ec] text-[#875478]"];
   const shade = shades[person.name.charCodeAt(0) % shades.length];
-  return <article className="card-panel flex min-w-0 flex-col px-5 pt-5 pb-1 transition-shadow hover:shadow-md">
+  return <article id={"person-"+person.id} className="scroll-mt-24 card-panel flex min-w-0 flex-col px-5 pt-5 pb-1 transition-shadow hover:shadow-md">
     <div className="flex items-start gap-3">
       <span aria-hidden="true" className={`grid h-12 w-12 shrink-0 place-items-center rounded-2xl text-lg font-bold ${shade}`}>{person.name.slice(0, 1)}</span>
       <div className="min-w-0 flex-1">
@@ -48,14 +48,15 @@ function PersonCard({ person, onEdit, onDelete, events }: { events:React.ReactNo
       {(person.contact||(!person.phoneNumbers.length&&!person.emails.length))&&<div className="flex items-start gap-2.5 text-muted"><ContactRound size={17} className="mt-0.5 shrink-0"/><span className="min-w-0 break-words">{person.contact || "연락처 미등록"}</span></div>}
       {person.birthday&&<div className="flex items-start gap-2.5 text-muted"><Cake size={17} className="mt-0.5 shrink-0"/><span>생일 <span className="ml-1 font-medium text-ink">{displayBirthday(person.birthday)}</span></span></div>}
       <div className="flex items-start gap-2.5 text-muted"><CalendarDays size={17} className="mt-0.5 shrink-0"/><span>최근 만남 <span className="ml-1 font-medium text-ink">{displayDate(person.lastMet)}</span></span></div>
-      {person.meetings.length>0&&<details open className="space-y-2">
-        <summary className="cursor-pointer text-sm font-semibold text-brand-700">만남 이력 · 일정 기준 ({person.meetings.length})</summary>
-        {person.meetings.map(e=><div key={e.id} className="rounded-xl bg-canvas p-3 text-sm">
-          <strong>{displayDate(e.start.slice(0,10))} {meetingTitle(e)}</strong>
+      {([["만남 예정",person.upcoming],["지난 만남",person.meetings]] as const).map(([label,entries])=>entries.length>0&&<details key={label} open className="space-y-2">
+        <summary className="cursor-pointer text-sm font-semibold text-brand-700">{label} ({entries.length})</summary>
+        {entries.map(e=><div key={e.id} className="rounded-xl bg-canvas p-3 text-sm">
+          <strong>{displayDate(e.start.slice(0,10))} {!e.allDay&&e.start.slice(11)} {meetingTitle(e)}</strong>
+          {e.restaurantId&&person.places.has(e.restaurantId)&&<Link className="block break-words py-2 text-brand-700 underline" href={"/restaurants?restaurant="+encodeURIComponent(e.restaurantId)}>📍 {person.places.get(e.restaurantId)}</Link>}
           {e.memo&&<p className="whitespace-pre-wrap break-words">{e.memo}</p>}
           {e.personal[person.id]&&<p className="whitespace-pre-wrap break-words">개인 메모 · {e.personal[person.id]}</p>}
         </div>)}
-      </details>}
+      </details>)}
       <div className="flex items-start gap-2.5"><NotebookPen size={17} className="mt-0.5 shrink-0 text-muted"/><div className="min-w-0 flex-1 space-y-2 text-muted">{person.notes.length ? <>
         {person.notes.slice(0,2).map(note=><div key={note.id}><p className="text-xs font-semibold">{displayDate(note.date)}</p><p className="whitespace-pre-wrap break-words leading-relaxed">{note.text}</p>{note.original&&<details><summary className="cursor-pointer text-xs text-brand-700">원본 보기</summary><p className="whitespace-pre-wrap break-words">{note.original}</p></details>}</div>)}
         {person.notes.length>2&&<details><summary className="cursor-pointer text-xs font-semibold text-brand-700">지난 기록 {person.notes.length-2}개 더 보기</summary><div className="mt-2 space-y-2">{person.notes.slice(2).map(note=><div key={note.id}><p className="text-xs font-semibold">{displayDate(note.date)}</p><p className="whitespace-pre-wrap break-words">{note.text}</p>{note.original&&<details><summary className="cursor-pointer text-xs text-brand-700">원본 보기</summary><p className="whitespace-pre-wrap break-words">{note.original}</p></details>}</div>)}</div></details>}
@@ -68,11 +69,18 @@ function PersonCard({ person, onEdit, onDelete, events }: { events:React.ReactNo
 export function PeopleScreen() {
   const { items:records, loaded, loadError, reload, save, remove } = useCollection(repositories.people);
   const calendar=useSchedule("");
-  const items=useMemo(()=>records.map(person=>{
-    const meetings=history(person,calendar.data?.events??[],calendar.now);
-    const latest=meetings[0]?.start.slice(0,10);
-    return {...person,meetings,lastMet:latest && latest>(person.lastMet??"") ? latest : person.lastMet};
-  }),[records,calendar.data,calendar.now]);
+  const items=useMemo(()=>{
+    const places=new Map(calendar.data?.restaurants?.map(r=>[r.id,restaurantLabel(r)]));
+    return records.map(person=>{
+      const {past:meetings,upcoming}=personTimeline(person,calendar.data?.events??[],calendar.now);
+      const latest=meetings[0]?.start.slice(0,10);
+      return {...person,places,upcoming,meetings,lastMet:latest && latest>(person.lastMet??"") ? latest : person.lastMet};
+    });
+  },[records,calendar.data,calendar.now]);
+  useEffect(()=>{
+    const id=new URLSearchParams(location.search).get("person");
+    if(id&&loaded)document.getElementById("person-"+id)?.scrollIntoView();
+  },[loaded,!!calendar.data]);
   const [query, setQuery] = useState("");
   const [showTagManager, setShowTagManager] = useState(false);
   const [catalog, setCatalog] = useState<PersonTagCatalog>({tags:[],sourceTags:[],relationGroups:[]});

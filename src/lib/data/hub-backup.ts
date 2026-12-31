@@ -1,4 +1,4 @@
-import type { Hub, FoodCatalog } from "./hub";
+import {validFeatures,type Hub,type FoodCatalog} from "./hub";
 import { readBackup, restoreBackup, createScopedBackup, type BackupScope, type AnyBackup, type RestoreMode } from "./backup";
 import { collectPersonTags } from "../person-tags";
 
@@ -19,7 +19,7 @@ export function exportHub(current: Hub, scope: BackupScope) {
   const data = createScopedBackup(scope, memory(current));
   if (scope === "people") return data;
   const { areas, categories, cuisines } = current;
-  return { ...data, food: { areas, categories, cuisines } };
+  return { ...data, food: { areas, categories, cuisines, features:current.features } };
 }
 export function restoreHub(
   h: Hub,
@@ -31,7 +31,12 @@ export function restoreHub(
   const result = restoreBackup(data, mode, adapter, scope);
   Object.assign(h, readBackup(adapter));
   if (scope !== "people" && "food" in data) {
-    const extra = data.food as FoodCatalog;
+    const extra = data.food as FoodCatalog & {features?:unknown};
+    if(extra.features!==undefined){
+      if(!validFeatures(extra.features))throw Error("식당 특징 형식 오류");
+      const existing=new Set(h.features?.map(f=>f.name));
+      h.features=mode==="merge" ? [...(h.features??[]),...extra.features.filter(f=>!existing.has(f.name))] : extra.features;
+    }
     for (const k of ["areas", "categories", "cuisines"] as const) {
       if (
         !Array.isArray(extra[k]) ||

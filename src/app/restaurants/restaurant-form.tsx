@@ -1,11 +1,13 @@
 "use client";
 import { useState, type FormEvent } from "react";
+import {localDate} from "@/lib/dates";
+import {FeatureButtons} from "./feature-buttons";
 import {food} from "@/lib/data";
 import { Star } from "lucide-react";
 import type { Rating, Restaurant, RestaurantInput, CuisineCategory, RoomAvailability, RestaurantDetails } from "@/types/entities";
 import { Modal } from "@/components/dialog";
 import { FormFooter, splitTags } from "@/components/form-fields";
-import { ROOM_OPTIONS, VISIT_OPTIONS, emptyRestaurantDetails } from "@/lib/restaurants";
+import { mapAddress, ROOM_OPTIONS, VISIT_OPTIONS, emptyRestaurantDetails } from "@/lib/restaurants";
 
 export function RestaurantForm({ places,restaurant, onClose, onSave }: { places:Restaurant[];restaurant: Restaurant | null; onClose: () => void; onSave: (input: RestaurantInput, id?: string) => Promise<void> }) {
   const {categories:CUISINE_CATEGORIES,areas:QUICK_AREAS,cuisines:choices}=food();
@@ -30,8 +32,9 @@ export function RestaurantForm({ places,restaurant, onClose, onSave }: { places:
     if (busy) return;
     const tags = [...new Set([cuisineCategory,...splitTags(cuisines)])];
     if (!name.trim() || !area.trim() ) { setError("식당 이름과 지역을 입력해 주세요."); return; }
+    if(details.mapLink.trim()&&!mapAddress(details.mapLink)){setError("지도 링크에 http:// 또는 https://로 시작하는 주소를 입력해 주세요.");return;}
     setBusy(true); setError("");
-    try { await onSave({ name: name.trim(), area: area.trim(), subLocation: subLocation.trim(), cuisineCategory, cuisines: tags, roomAvailability, status, rating: status === "visited" ? rating : null, review: review.trim(), recommendedMenu: recommendedMenu.trim(), details: {...details,tags:splitTags(detailTags)} }, restaurant?.id); onClose(); }
+    try { await onSave({ name: name.trim(), area: area.trim(), subLocation: subLocation.trim(), cuisineCategory, cuisines: tags, roomAvailability, status, rating: status === "visited" ? rating : null, review: review.trim(), recommendedMenu: recommendedMenu.trim(), details: {...details,mapLink:details.mapLink.trim(),tags:splitTags(detailTags)} }, restaurant?.id); onClose(); }
     catch { setError("저장하지 못했습니다. DB 연결을 확인한 후 다시 시도해 주세요."); setBusy(false); }
   }
   return <Modal title={restaurant ? "식당 수정" : "새 식당 등록"} onClose={onClose} busy={busy}>
@@ -50,6 +53,15 @@ export function RestaurantForm({ places,restaurant, onClose, onSave }: { places:
       <fieldset><legend className="label">룸(별도 방) 구비 여부</legend><div className="grid grid-cols-3 gap-2">
         {ROOM_OPTIONS.map(option=><label key={option.value} className={`flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-xl border text-sm font-semibold ${roomAvailability===option.value?"border-brand-600 bg-brand-50 text-brand-700":"border-line text-muted"}`}><input type="radio" name="room-availability" className="accent-brand-700" value={option.value} checked={roomAvailability===option.value} onChange={()=>setRoomAvailability(option.value)}/>{option.label}</label>)}
       </div></fieldset>
+      <details className="rounded-xl border border-line p-3">
+        <summary className="cursor-pointer text-sm font-semibold">특징{detailTags.trim()&&" · "+detailTags}</summary>
+        <div className="mt-3 space-y-2">
+          <FeatureButtons selected={splitTags(detailTags)} onChange={tags=>setDetailTags(tags.join(", "))}/>
+          <label className="label" htmlFor="detail-tags">태그 직접 입력</label>
+          <input id="detail-tags" className="field" value={detailTags} onChange={e=>setDetailTags(e.target.value)}
+            placeholder="쉼표로 구분해 주세요"/>
+        </div>
+      </details>
       <fieldset><legend className="label">방문 여부</legend><div className="grid grid-cols-3 gap-2">
         {VISIT_OPTIONS.map(option => <label key={option.value} className={`flex min-h-12 cursor-pointer items-center justify-center gap-1.5 rounded-xl border text-sm font-semibold ${status === option.value ? "border-brand-600 bg-brand-50 text-brand-700" : "border-line text-muted"}`}><input type="radio" name="visit-status" className="accent-brand-700" value={option.value} checked={status === option.value} onChange={() => setStatus(option.value)}/>{option.label}</label>)}
       </div></fieldset>
@@ -59,14 +71,25 @@ export function RestaurantForm({ places,restaurant, onClose, onSave }: { places:
       </div></fieldset>}
       <div><label className="label" htmlFor="restaurant-review">한줄평 · 메모</label><textarea id="restaurant-review" maxLength={1000} rows={2} className="field resize-y" value={review} onChange={e => setReview(e.target.value)} placeholder="분위기, 맛, 가보고 싶은 이유"/></div>
       <div><label className="label" htmlFor="restaurant-menu">추천 메뉴</label><input id="restaurant-menu" maxLength={200} className="field" value={recommendedMenu} onChange={e => setRecommendedMenu(e.target.value)} placeholder="추천 메뉴 또는 주문할 메뉴"/></div>
+      <div>
+        <label className="label" htmlFor="detail-mapLink">지도 링크 (선택)</label>
+        <input id="detail-mapLink" className="field" placeholder="카카오맵 또는 네이버지도 공유 링크" value={details.mapLink} onChange={e=>changeDetail("mapLink",e.target.value)}/>
+      </div>
       <details className="rounded-xl border border-line p-3">
-        <summary className="cursor-pointer text-sm font-semibold">상세 정보 · 원본 자료</summary>
+        <summary className="cursor-pointer text-sm font-semibold">상세 정보</summary>
         <div className="mt-3 space-y-3">
           {([{key:"address",label:"주소"},{key:"phone",label:"전화번호"},{key:"priceInfo",label:"가격 정보"},{key:"recommendedBy",label:"추천인"}] as const).map(field=><div key={field.key}><label className="label" htmlFor={`detail-${field.key}`}>{field.label}</label><input id={`detail-${field.key}`} className="field" value={details[field.key]} onChange={e=>changeDetail(field.key,e.target.value)}/></div>)}
           <div><label className="label" htmlFor="detail-features">특징 메모</label><textarea id="detail-features" rows={3} className="field resize-y" value={details.featureNotes} onChange={e=>changeDetail("featureNotes",e.target.value)}/></div>
-          <div><label className="label" htmlFor="detail-tags">태그</label><input id="detail-tags" className="field" value={detailTags} onChange={e=>setDetailTags(e.target.value)} placeholder="점심, 회식, 예약 권장"/></div>
-          {([{key:"mapLink",label:"지도 링크",type:"text"},{key:"informationDate",label:"정보 기준일",type:"date"},{key:"businessVerification",label:"영업 확인",type:"text"},{key:"sourceLabel",label:"자료 구분",type:"text"}] as const).map(field=><div key={field.key}><label className="label" htmlFor={`detail-${field.key}`}>{field.label}</label><input id={`detail-${field.key}`} type={field.type} className="field" value={details[field.key]} onChange={e=>changeDetail(field.key,e.target.value)}/></div>)}
-          {details.sourceRowId&&<p className="text-xs text-muted">원본 식당 번호: {details.sourceRowId}</p>}
+          <div>
+            <label className="label" htmlFor="detail-businessVerification">영업 확인</label>
+            <input id="detail-businessVerification" className="field" value={details.businessVerification==="미확인"?"":details.businessVerification}
+              placeholder="미확인" onChange={e=>changeDetail("businessVerification",e.target.value)}/>
+          </div>
+          <div>
+            <label className="label" htmlFor="detail-businessCheckedOn">최근 영업 확인일 (선택)</label>
+            <input id="detail-businessCheckedOn" type="date" className="field" max={localDate()}
+              value={details.businessCheckedOn??""} onChange={e=>changeDetail("businessCheckedOn",e.target.value)}/>
+          </div>
         </div>
       </details>
       <FormFooter busy={busy} error={error} onClose={onClose}/>

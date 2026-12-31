@@ -1,10 +1,19 @@
+import {useCollection} from "@/lib/use-collection"
+import {repositories} from "@/lib/data"
 import {useState} from "react"
+import {MapActions} from "@/components/map-actions"
 import {Modal} from "@/components/dialog"
-import {kinds,moveStart,suggestedPeople,type Schedule} from "@/lib/schedule"
+import {restaurantLabel,kinds,moveStart,suggestedPeople,type Schedule} from "@/lib/schedule"
 import type {Person} from "@/types/entities"
 
 export function Editor({event,people,close,saved,connected}:{event:Schedule,people:Person[],close:()=>void,saved:(date:string)=>void,connected:boolean}){
   const [draft,setDraft]=useState(event)
+  const {items:restaurants,loaded,loadError}=useCollection(repositories.restaurants)
+  const [search,setSearch]=useState("")
+  const [showPlaces,setShowPlaces]=useState(false)
+  const place=restaurants.find(r=>r.id===draft.restaurantId)
+  const matches=restaurants.filter(r=>search.toLowerCase().trim().split(/\s+/).every(word=>
+    [r.name,r.area,r.subLocation].join(" ").toLowerCase().includes(word)))
   const [query,setQuery]=useState("")
   const [busy,setBusy]=useState(false)
   const [error,setError]=useState("")
@@ -60,6 +69,25 @@ export function Editor({event,people,close,saved,connected}:{event:Schedule,peop
         </div>}
         {showPeople&&<button type="button" className="text-sm text-brand-700" onClick={()=>setShowPeople(false)}>목록 접기</button>}
       </fieldset>}
+      <fieldset className="space-y-2">
+        <legend>만난 식당 (선택)</legend>
+        <div className="flex items-center gap-2">
+          <button type="button" className="field min-h-11 flex-1 break-words text-left" aria-expanded={showPlaces}
+            onClick={()=>setShowPlaces(!showPlaces)}>
+            {place?restaurantLabel(place):draft.restaurantId?"연결된 식당 확인 중":"식당 검색"}
+          </button>
+          {draft.restaurantId&&<button type="button" className="secondary-button" onClick={()=>update({restaurantId:null})}>해제</button>}
+        </div>
+        {place&&<MapActions key={place.id} restaurant={place}/>}
+        {showPlaces&&<>
+          <input className="field" aria-label="식당 검색" placeholder="식당 이름, 지역, 세부 위치" value={search} onChange={e=>setSearch(e.target.value)}/>
+          <div className="max-h-48 overflow-auto rounded-xl border border-line">
+            {matches.map(r=><button key={r.id} type="button" className="block min-h-11 w-full break-words px-3 py-2 text-left hover:bg-brand-50"
+              onClick={()=>{update({restaurantId:r.id});setShowPlaces(false);setSearch("")}}>{restaurantLabel(r)}</button>)}
+            {!matches.length&&<p className="p-3 text-sm text-muted">{loadError||(!loaded?"불러오는 중":"검색 결과가 없습니다. 식당 이름을 공통 메모에 남겨도 됩니다.")}</p>}
+          </div>
+        </>}
+      </fieldset>
       <label className="block">공통 메모<textarea className="field" rows={3} value={draft.memo} onChange={e=>update({memo:e.target.value})}/></label>
       {people.filter(p=>draft.people.includes(p.id)).map(p=><label className="block" key={p.id}>{p.name} 개인 메모
         <textarea className="field" value={draft.personal[p.id]??""} onChange={e=>update({personal:{...draft.personal,[p.id]:e.target.value}})}/>
@@ -79,7 +107,7 @@ export function Editor({event,people,close,saved,connected}:{event:Schedule,peop
         </div>
       </div>:<div className="flex flex-wrap justify-end gap-2">
         {!event.removed&&!event.readOnly&&(event.version>0||event.google)&&<button type="button" disabled={busy} className="secondary-button text-red-700" onClick={()=>setConfirmDelete(true)}>일정 삭제</button>}
-        {draft.kind&&!draft.removed&&<button type="button" disabled={busy} className="secondary-button" onClick={()=>save(!draft.cancelled)}>{draft.cancelled?"취소 되돌리기":"만남 취소"}</button>}
+        {(draft.kind||draft.restaurantId||draft.cancelled)&&!draft.removed&&<button type="button" disabled={busy} className="secondary-button" onClick={()=>save(!draft.cancelled)}>{draft.cancelled?"취소 되돌리기":"만남 취소"}</button>}
         <button disabled={busy} className="primary-button">저장</button>
       </div>}
     </form>
