@@ -2,7 +2,7 @@ import { db, readHub } from "@/lib/data/database";
 import { findPhoneMatches, normalizePhone, uniquePhones, uniqueStrings } from "@/lib/contacts";
 import { UNTAGGED, normalizeRelationTag } from "@/lib/person-tags";
 import { emptyRestaurantDetails, roomLabel } from "@/lib/restaurants";
-import { mergeRestaurants } from "@/lib/data/backup";
+import { mergeRestaurants, restaurantKey } from "@/lib/data/backup";
 import {
   newSchedule,
   validSchedule,
@@ -131,7 +131,18 @@ function validate(name: string, raw: string) {
     },
   };
 }
+export type EventInput = {
+  personId: string;
+  title: string;
+  type: string;
+  direction: string;
+  date: string;
+  amount: number | null;
+  memo: string;
+  subject: "개인";
+};
 type Change =
+  | { kind: "event"; item: EventInput }
   | { kind: "person"; item: Person }
   | { kind: "restaurant"; item: Restaurant }
   | { kind: "schedule"; item: Schedule; connected: boolean };
@@ -202,7 +213,12 @@ async function records(
 export async function callTool(
   name: string,
   raw: string,
-): Promise<{ data: unknown } | { proposal: Proposal } | { question: string }> {
+  external?: { version?: number; etag?: string },
+): Promise<
+  | { data: unknown }
+  | { proposal: Proposal }
+  | { question: string; existingIds?: string[]; conflict?: boolean; missing?: boolean }
+> {
   const { tool, args: a } = validate(name, raw);
   const missing = required[tool]?.filter((k) => !a[k]);
   if (missing?.length)
@@ -224,8 +240,14 @@ export async function callTool(
           .join(", "),
     };
   const { people, restaurants, revision, categories } = await readHub();
-  const person = (q: string) => resolve(people, q, personLabel);
-  const place = (q: string) => resolve(restaurants, q, restaurantLabel);
+  const person = (q: string) => {
+    if (external && !people.some((p) => p.id === q)) throw new Clarify("사람 ID를 확인해 주세요.");
+    return resolve(people, q, personLabel);
+  };
+  const place = (q: string) => {
+    if (external && !restaurants.some((r) => r.id === q)) throw new Clarify("식당 ID를 확인해 주세요.");
+    return resolve(restaurants, q, restaurantLabel);
+  };
   const stamp = new Date().toISOString();
   const base = { id: crypto.randomUUID(), createdAt: stamp, updatedAt: stamp };
   try {
@@ -304,9 +326,19 @@ export async function callTool(
       const phones = uniquePhones(list(a.phone));
       if (phones.some((p) => !normalizePhone(p))) return { question: "전화번호를 확인해 주세요." };
       const duplicates = findPhoneMatches(phones, people);
+      if (external && !duplicates.length) {
+        const name = a.name.normalize("NFC").toLowerCase();
+        const sameName = people.filter((p) => p.name.trim().normalize("NFC").toLowerCase() === name);
+        if (sameName.length)
+          return {
+            question: "같은 이름의 사람이 있습니다. 기존 ID를 확인해 주세요.",
+            existingIds: sameName.map((p) => p.id),
+          };
+      }
       if (duplicates.length)
         return {
           question: "같은 전화번호가 등록되어 있습니다. " + duplicates.map(personLabel).join(", "),
+          existingIds: duplicates.map((p) => p.id),
         };
       const item: Person = {
         ...base,
@@ -366,7 +398,12 @@ export async function callTool(
         recommendedMenu: "",
       };
       if (mergeRestaurants(restaurants, [item]).skipped)
-        return { question: "같은 이름과 위치의 식당이 이미 등록되어 있습니다." };
+        return {
+          question: "같은 이름과 위치의 식당이 이미 등록되어 있습니다.",
+          existingIds: restaurants
+            .filter((r) => restaurantKey(r) === restaurantKey(item))
+            .map((r) => r.id),
+        };
       return {
         proposal: {
           kind: "restaurant",
@@ -386,7 +423,11 @@ export async function callTool(
     if (a.start && !/^\d{4}-(0[1-9]|1[0-2])-\d\dT\d\d:\d\d$/.test(a.start))
       return { question: "시작 날짜와 시간을 확인해 주세요." };
     const month = (a.from || a.start || a.to || seoul()).slice(0, 7);
-    const { events, connected } = await schedules(month, tool === "list_schedules" ? a.to : undefined);
+    const { events, connected } = await schedules(
+      month,
+      tool === "list_schedules" ? a.to : undefined,
+      tool === "update_schedule" ? a.id : undefined,
+    );
     const describe = (e: Schedule) => {
       const restaurant = restaurants.find((r) => r.id === e.restaurantId);
       return summary({
@@ -439,12 +480,19 @@ export async function callTool(
     }
     const old = tool === "update_schedule" ? events.find((e) => e.id === a.id) : undefined;
     if (tool === "update_schedule" && !old)
-      return { question: "수정할 일정을 먼저 조회해 선택해 주세요." };
+      return { question: "수정할 일정을 먼저 조회해 선택해 주세요.", missing: true };
+    if (
+      external &&
+      old &&
+      (external.version !== old.version || (old.etag ?? "") !== (external.etag ?? ""))
+    )
+      return { question: "일정 버전이나 etag가 변경되었습니다. 다시 조회해 주세요.", conflict: true };
     if (old?.readOnly || old?.allDay || old?.removed || old?.cancelled)
       return { question: "읽기 전용, 종일, 삭제 또는 취소된 일정은 여기서 수정할 수 없습니다." };
     const item = { ...(old ?? newSchedule(a.start.slice(0, 10))) };
     if (a.people !== undefined) item.attendeeNames = undefined;
-    if (a.start) Object.assign(item, moveStart(item, a.start));
+    if (a.start && external) item.start = a.start;
+    else if (a.start) Object.assign(item, moveStart(item, a.start));
     if (a.end !== undefined) item.end = a.end;
     if (a.title !== undefined) item.title = a.title;
     if (a.kind !== undefined) item.kind = a.kind;
@@ -456,18 +504,20 @@ export async function callTool(
         question: "제목과 시작·종료 날짜 및 시간을 확인해 주세요. 종료는 시작보다 늦어야 합니다.",
       };
     if (old && describe(old) === describe(item)) return { question: "변경할 내용을 알려 주세요." };
-    if (
-      !old &&
-      events.some(
-        (e) =>
-          !e.removed &&
-          !e.cancelled &&
-          e.title === item.title &&
-          e.start === item.start &&
-          e.end === item.end,
-      )
-    )
-      return { question: "같은 제목과 시간의 일정이 이미 있습니다." };
+    const duplicates = events.filter(
+      (e) =>
+        !e.removed &&
+        !e.cancelled &&
+        e.id !== item.id &&
+        e.title === item.title &&
+        e.start === item.start &&
+        e.end === item.end,
+    );
+    if (duplicates.length && (!old || external))
+      return {
+        question: "같은 제목과 시간의 일정이 이미 있습니다.",
+        existingIds: duplicates.map((e) => e.id),
+      };
     const google =
       connected &&
       (!old?.google || old.title !== item.title || old.start !== item.start || old.end !== item.end);
@@ -487,8 +537,8 @@ export async function callTool(
     throw error;
   }
 }
-async function schedules(month: string, to?: string) {
-  const result = await loadSchedules(month, true, to);
+async function schedules(month: string, to?: string, id?: string) {
+  const result = await loadSchedules(month, true, to, id);
   if (result.error)
     throw new LookupError("Google Calendar를 조회하지 못했습니다. 연결을 확인해 주세요.");
   return result;

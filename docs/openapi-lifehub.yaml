@@ -1,0 +1,1873 @@
+openapi: "3.0.3"
+info:
+  {
+    "title": "Lifehub 외부 AI API",
+    "version": "1.0.0",
+    "description": "조회와 저장 제안용 API. 사람·식당 등록 전에 검색하고 기존 ID를 재사용한다. 삭제 및 웹 승인 실행은 외부 API로 지원하지 않는다.",
+  }
+servers: [{ "url": "https://personal-life-hub-green.vercel.app" }]
+security: [{ "bearerAuth": [] }]
+paths:
+  "/api/ext/people":
+    get:
+      operationId: "listPersonRecords"
+      summary: "사람 조회. 민감한 상세 필드는 제외한다."
+      parameters:
+        [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "description": "이름", "maxLength": 80 },
+          },
+          {
+            "name": "company",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "description": "소속", "maxLength": 200 },
+          },
+          {
+            "name": "tag",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "description": "관계 태그", "maxLength": 80 },
+          },
+          {
+            "name": "phone",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "description": "전화번호 문자열", "maxLength": 40 },
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "minimum": 1, "maximum": 50, "default": 20 },
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "minimum": 0, "maximum": 2147483647, "default": 0 },
+          },
+        ]
+      x-openai-isConsequential: false
+      responses:
+        "200":
+          description: "조회 성공"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                additionalProperties: false
+                properties:
+                  items: { "type": "array", "items": { "$ref": "#/components/schemas/Person" } }
+                  total: { "type": "integer", "minimum": 0, "maximum": 2147483647 }
+                  limit: { "type": "integer", "minimum": 1, "maximum": 50 }
+                  offset: { "type": "integer", "minimum": 0, "maximum": 2147483647 }
+                required: ["items", "total", "limit", "offset"]
+        "400":
+          {
+            "description": "잘못된 입력",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "401":
+          {
+            "description": "Bearer 인증 실패",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "403":
+          {
+            "description": "상세 권한 없음",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "404":
+          {
+            "description": "대상 없음",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "405":
+          {
+            "description": "허용되지 않은 메서드",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "409":
+          description: "중복, 요청 ID 재사용 또는 버전 충돌"
+          content:
+            "application/json":
+              schema: { "$ref": "#/components/schemas/Error" }
+              example:
+                {
+                  "error":
+                    {
+                      "code": "duplicate",
+                      "message": "기존 기록을 확인하고 해당 ID를 사용해 주세요.",
+                      "existingIds": ["PERSON_ID"],
+                    },
+                }
+        "503":
+          {
+            "description": "일시적 서비스 오류",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+    post:
+      operationId: "proposePerson"
+      summary: "사전 검색 후 사람 등록 제안"
+      parameters: []
+      x-openai-isConsequential: true
+      description: "등록 또는 수정 제안만 만든다. 사용자에게 approvalUrl을 표시하고, 웹 승인 후 getProposal로 결과를 확인한다. 요청을 재시도할 때는 requestId를 유지한다."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema: { "$ref": "#/components/schemas/CreatePerson" }
+            example:
+              {
+                "requestId": "person-202701-01",
+                "name": "김가온",
+                "company": "가상연구소",
+                "phoneNumbers": ["010-0000-0123"],
+              }
+      responses:
+        "200":
+          {
+            "description": "기존 제안의 현재 상태",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Proposal" } } },
+          }
+        "202":
+          description: "웹 승인 대기"
+          content:
+            "application/json":
+              schema: { "$ref": "#/components/schemas/Proposal" }
+              example:
+                proposalId: "8b937e5a-7c91-4bc7-ac66-d7cd256fe087"
+                approvalUrl: "https://personal-life-hub-green.vercel.app/approve/8b937e5a-7c91-4bc7-ac66-d7cd256fe087"
+                status: "pending"
+                expiresAt: "2027-01-08T03:10:00.000Z"
+                recordId: null
+        "400":
+          {
+            "description": "잘못된 입력",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "401":
+          {
+            "description": "Bearer 인증 실패",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "403":
+          {
+            "description": "상세 권한 없음",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "404":
+          {
+            "description": "대상 없음",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "405":
+          {
+            "description": "허용되지 않은 메서드",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "409":
+          description: "중복, 요청 ID 재사용 또는 버전 충돌"
+          content:
+            "application/json":
+              schema: { "$ref": "#/components/schemas/Error" }
+              example:
+                {
+                  "error":
+                    {
+                      "code": "duplicate",
+                      "message": "기존 기록을 확인하고 해당 ID를 사용해 주세요.",
+                      "existingIds": ["PERSON_ID"],
+                    },
+                }
+        "503":
+          {
+            "description": "일시적 서비스 오류",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+  "/api/ext/people/{id}":
+    get:
+      operationId: "getPerson"
+      summary: "사람 단건 조회. 요청한 상세 필드만 반환한다."
+      parameters:
+        [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema":
+              {
+                "type": "string",
+                "description": "조회에서 반환된 ID. Google 일정의 google: 접두사를 보존한다.",
+                "maxLength": 200,
+              },
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "schema":
+              {
+                "type": "string",
+                "description": "상세 권한이 필요하다. 필요한 이름만 쉼표로 연결한다.",
+                "enum": ["phoneNumbers", "notes", "phoneNumbers,notes", "notes,phoneNumbers"],
+              },
+          },
+        ]
+      x-openai-isConsequential: false
+      responses:
+        "200":
+          {
+            "description": "조회 성공",
+            "content":
+              { "application/json": { "schema": { "$ref": "#/components/schemas/PersonDetail" } } },
+          }
+        "400":
+          {
+            "description": "잘못된 입력",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "401":
+          {
+            "description": "Bearer 인증 실패",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "403":
+          {
+            "description": "상세 권한 없음",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "404":
+          {
+            "description": "대상 없음",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "405":
+          {
+            "description": "허용되지 않은 메서드",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "409":
+          description: "중복, 요청 ID 재사용 또는 버전 충돌"
+          content:
+            "application/json":
+              schema: { "$ref": "#/components/schemas/Error" }
+              example:
+                {
+                  "error":
+                    {
+                      "code": "duplicate",
+                      "message": "기존 기록을 확인하고 해당 ID를 사용해 주세요.",
+                      "existingIds": ["PERSON_ID"],
+                    },
+                }
+        "503":
+          {
+            "description": "일시적 서비스 오류",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+  "/api/ext/restaurants":
+    get:
+      operationId: "listRestaurantRecords"
+      summary: "식당 조회. 민감한 상세 필드는 제외한다."
+      parameters:
+        [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "description": "식당명", "maxLength": 100 },
+          },
+          {
+            "name": "area",
+            "in": "query",
+            "required": false,
+            "schema":
+              {
+                "type": "string",
+                "description": "지역. 검색 결과의 기존 표기를 우선한다.",
+                "maxLength": 180,
+              },
+          },
+          {
+            "name": "subLocation",
+            "in": "query",
+            "required": false,
+            "schema":
+              { "type": "string", "description": "지역 내 세부 위치. 생략 가능", "maxLength": 180 },
+          },
+          {
+            "name": "cuisine",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "description": "음식 종류", "maxLength": 200 },
+          },
+          {
+            "name": "room",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "enum": ["yes", "no", "unknown"] },
+          },
+          {
+            "name": "rating",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "minimum": 1, "maximum": 5 },
+          },
+          {
+            "name": "minRating",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "minimum": 1, "maximum": 5 },
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "minimum": 1, "maximum": 50, "default": 20 },
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "minimum": 0, "maximum": 2147483647, "default": 0 },
+          },
+        ]
+      x-openai-isConsequential: false
+      responses:
+        "200":
+          description: "조회 성공"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                additionalProperties: false
+                properties:
+                  items: { "type": "array", "items": { "$ref": "#/components/schemas/Restaurant" } }
+                  total: { "type": "integer", "minimum": 0, "maximum": 2147483647 }
+                  limit: { "type": "integer", "minimum": 1, "maximum": 50 }
+                  offset: { "type": "integer", "minimum": 0, "maximum": 2147483647 }
+                required: ["items", "total", "limit", "offset"]
+        "400":
+          {
+            "description": "잘못된 입력",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "401":
+          {
+            "description": "Bearer 인증 실패",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "403":
+          {
+            "description": "상세 권한 없음",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "404":
+          {
+            "description": "대상 없음",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "405":
+          {
+            "description": "허용되지 않은 메서드",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "409":
+          description: "중복, 요청 ID 재사용 또는 버전 충돌"
+          content:
+            "application/json":
+              schema: { "$ref": "#/components/schemas/Error" }
+              example:
+                {
+                  "error":
+                    {
+                      "code": "duplicate",
+                      "message": "기존 기록을 확인하고 해당 ID를 사용해 주세요.",
+                      "existingIds": ["PERSON_ID"],
+                    },
+                }
+        "503":
+          {
+            "description": "일시적 서비스 오류",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+    post:
+      operationId: "proposeRestaurant"
+      summary: "사전 검색 후 식당 등록 제안"
+      parameters: []
+      x-openai-isConsequential: true
+      description: "등록 또는 수정 제안만 만든다. 사용자에게 approvalUrl을 표시하고, 웹 승인 후 getProposal로 결과를 확인한다. 요청을 재시도할 때는 requestId를 유지한다."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema: { "$ref": "#/components/schemas/CreateRestaurant" }
+            example:
+              {
+                "requestId": "restaurant-202701-01",
+                "name": "가온식당",
+                "area": "대전청사",
+                "subLocation": "서현관 남쪽",
+                "category": "한식",
+                "room": "yes",
+              }
+      responses:
+        "200":
+          {
+            "description": "기존 제안의 현재 상태",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Proposal" } } },
+          }
+        "202":
+          description: "웹 승인 대기"
+          content:
+            "application/json":
+              schema: { "$ref": "#/components/schemas/Proposal" }
+              example:
+                proposalId: "8b937e5a-7c91-4bc7-ac66-d7cd256fe087"
+                approvalUrl: "https://personal-life-hub-green.vercel.app/approve/8b937e5a-7c91-4bc7-ac66-d7cd256fe087"
+                status: "pending"
+                expiresAt: "2027-01-08T03:10:00.000Z"
+                recordId: null
+        "400":
+          {
+            "description": "잘못된 입력",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "401":
+          {
+            "description": "Bearer 인증 실패",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "403":
+          {
+            "description": "상세 권한 없음",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "404":
+          {
+            "description": "대상 없음",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "405":
+          {
+            "description": "허용되지 않은 메서드",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "409":
+          description: "중복, 요청 ID 재사용 또는 버전 충돌"
+          content:
+            "application/json":
+              schema: { "$ref": "#/components/schemas/Error" }
+              example:
+                {
+                  "error":
+                    {
+                      "code": "duplicate",
+                      "message": "기존 기록을 확인하고 해당 ID를 사용해 주세요.",
+                      "existingIds": ["PERSON_ID"],
+                    },
+                }
+        "503":
+          {
+            "description": "일시적 서비스 오류",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+  "/api/ext/restaurants/{id}":
+    get:
+      operationId: "getRestaurant"
+      summary: "식당 단건 조회. 요청한 상세 필드만 반환한다."
+      parameters:
+        [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema":
+              {
+                "type": "string",
+                "description": "조회에서 반환된 ID. Google 일정의 google: 접두사를 보존한다.",
+                "maxLength": 200,
+              },
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "schema":
+              {
+                "type": "string",
+                "description": "상세 권한이 필요하다. 필요한 이름만 쉼표로 연결한다.",
+                "enum": ["phone", "review", "phone,review", "review,phone"],
+              },
+          },
+        ]
+      x-openai-isConsequential: false
+      responses:
+        "200":
+          {
+            "description": "조회 성공",
+            "content":
+              { "application/json": { "schema": { "$ref": "#/components/schemas/RestaurantDetail" } } },
+          }
+        "400":
+          {
+            "description": "잘못된 입력",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "401":
+          {
+            "description": "Bearer 인증 실패",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "403":
+          {
+            "description": "상세 권한 없음",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "404":
+          {
+            "description": "대상 없음",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "405":
+          {
+            "description": "허용되지 않은 메서드",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "409":
+          description: "중복, 요청 ID 재사용 또는 버전 충돌"
+          content:
+            "application/json":
+              schema: { "$ref": "#/components/schemas/Error" }
+              example:
+                {
+                  "error":
+                    {
+                      "code": "duplicate",
+                      "message": "기존 기록을 확인하고 해당 ID를 사용해 주세요.",
+                      "existingIds": ["PERSON_ID"],
+                    },
+                }
+        "503":
+          {
+            "description": "일시적 서비스 오류",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+  "/api/ext/schedules":
+    get:
+      operationId: "listScheduleRecords"
+      summary: "일정 조회. 민감한 상세 필드는 제외한다."
+      parameters:
+        [
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": { "type": "string", "format": "date", "example": "2027-01-08" },
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": { "type": "string", "format": "date", "example": "2027-01-08" },
+          },
+          {
+            "name": "personId",
+            "in": "query",
+            "required": false,
+            "schema":
+              {
+                "type": "string",
+                "description": "조회에서 반환된 ID. Google 일정의 google: 접두사를 보존한다.",
+                "maxLength": 200,
+              },
+          },
+          {
+            "name": "restaurantId",
+            "in": "query",
+            "required": false,
+            "schema":
+              {
+                "type": "string",
+                "description": "조회에서 반환된 ID. Google 일정의 google: 접두사를 보존한다.",
+                "maxLength": 200,
+              },
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "description": "제목", "maxLength": 200 },
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "minimum": 1, "maximum": 50, "default": 20 },
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "minimum": 0, "maximum": 2147483647, "default": 0 },
+          },
+        ]
+      x-openai-isConsequential: false
+      responses:
+        "200":
+          description: "조회 성공"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                additionalProperties: false
+                properties:
+                  items: { "type": "array", "items": { "$ref": "#/components/schemas/Schedule" } }
+                  total: { "type": "integer", "minimum": 0, "maximum": 2147483647 }
+                  limit: { "type": "integer", "minimum": 1, "maximum": 50 }
+                  offset: { "type": "integer", "minimum": 0, "maximum": 2147483647 }
+                required: ["items", "total", "limit", "offset"]
+        "400":
+          {
+            "description": "잘못된 입력",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "401":
+          {
+            "description": "Bearer 인증 실패",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "403":
+          {
+            "description": "상세 권한 없음",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "404":
+          {
+            "description": "대상 없음",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "405":
+          {
+            "description": "허용되지 않은 메서드",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "409":
+          description: "중복, 요청 ID 재사용 또는 버전 충돌"
+          content:
+            "application/json":
+              schema: { "$ref": "#/components/schemas/Error" }
+              example:
+                {
+                  "error":
+                    {
+                      "code": "duplicate",
+                      "message": "기존 기록을 확인하고 해당 ID를 사용해 주세요.",
+                      "existingIds": ["PERSON_ID"],
+                    },
+                }
+        "503":
+          {
+            "description": "일시적 서비스 오류",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+    post:
+      operationId: "proposeSchedule"
+      summary: "사전 검색 후 일정 등록 제안"
+      parameters: []
+      x-openai-isConsequential: true
+      description: "등록 또는 수정 제안만 만든다. 사용자에게 approvalUrl을 표시하고, 웹 승인 후 getProposal로 결과를 확인한다. 요청을 재시도할 때는 requestId를 유지한다."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema: { "$ref": "#/components/schemas/CreateSchedule" }
+            example:
+              {
+                "requestId": "schedule-202701-01",
+                "title": "점심 약속",
+                "start": "2027-01-08T12:00",
+                "end": "2027-01-08T13:00",
+                "personIds": ["PERSON_ID"],
+              }
+      responses:
+        "200":
+          {
+            "description": "기존 제안의 현재 상태",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Proposal" } } },
+          }
+        "202":
+          description: "웹 승인 대기"
+          content:
+            "application/json":
+              schema: { "$ref": "#/components/schemas/Proposal" }
+              example:
+                proposalId: "8b937e5a-7c91-4bc7-ac66-d7cd256fe087"
+                approvalUrl: "https://personal-life-hub-green.vercel.app/approve/8b937e5a-7c91-4bc7-ac66-d7cd256fe087"
+                status: "pending"
+                expiresAt: "2027-01-08T03:10:00.000Z"
+                recordId: null
+        "400":
+          {
+            "description": "잘못된 입력",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "401":
+          {
+            "description": "Bearer 인증 실패",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "403":
+          {
+            "description": "상세 권한 없음",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "404":
+          {
+            "description": "대상 없음",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "405":
+          {
+            "description": "허용되지 않은 메서드",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "409":
+          description: "중복, 요청 ID 재사용 또는 버전 충돌"
+          content:
+            "application/json":
+              schema: { "$ref": "#/components/schemas/Error" }
+              example:
+                {
+                  "error":
+                    {
+                      "code": "duplicate",
+                      "message": "기존 기록을 확인하고 해당 ID를 사용해 주세요.",
+                      "existingIds": ["PERSON_ID"],
+                    },
+                }
+        "503":
+          {
+            "description": "일시적 서비스 오류",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+  "/api/ext/schedules/{id}":
+    get:
+      operationId: "getSchedule"
+      summary: "일정 단건 조회. 요청한 상세 필드만 반환한다."
+      parameters:
+        [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema":
+              {
+                "type": "string",
+                "description": "조회에서 반환된 ID. Google 일정의 google: 접두사를 보존한다.",
+                "maxLength": 200,
+              },
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "schema":
+              {
+                "type": "string",
+                "description": "상세 권한이 필요하다. 필요한 이름만 쉼표로 연결한다.",
+                "enum": ["memo"],
+              },
+          },
+        ]
+      x-openai-isConsequential: false
+      responses:
+        "200":
+          {
+            "description": "조회 성공",
+            "content":
+              { "application/json": { "schema": { "$ref": "#/components/schemas/ScheduleDetail" } } },
+          }
+        "400":
+          {
+            "description": "잘못된 입력",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "401":
+          {
+            "description": "Bearer 인증 실패",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "403":
+          {
+            "description": "상세 권한 없음",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "404":
+          {
+            "description": "대상 없음",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "405":
+          {
+            "description": "허용되지 않은 메서드",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "409":
+          description: "중복, 요청 ID 재사용 또는 버전 충돌"
+          content:
+            "application/json":
+              schema: { "$ref": "#/components/schemas/Error" }
+              example:
+                {
+                  "error":
+                    {
+                      "code": "duplicate",
+                      "message": "기존 기록을 확인하고 해당 ID를 사용해 주세요.",
+                      "existingIds": ["PERSON_ID"],
+                    },
+                }
+        "503":
+          {
+            "description": "일시적 서비스 오류",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+    patch:
+      operationId: "proposeScheduleUpdate"
+      summary: "일정 수정 제안. version 필수, Google 일정은 etag 필수. 기존 메모는 승인 후 변경한다."
+      parameters:
+        [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema":
+              {
+                "type": "string",
+                "description": "조회에서 반환된 ID. Google 일정의 google: 접두사를 보존한다.",
+                "maxLength": 200,
+              },
+          },
+        ]
+      x-openai-isConsequential: true
+      description: "등록 또는 수정 제안만 만든다. 사용자에게 approvalUrl을 표시하고, 웹 승인 후 getProposal로 결과를 확인한다. 요청을 재시도할 때는 requestId를 유지한다."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            {
+              "schema": { "$ref": "#/components/schemas/UpdateSchedule" },
+              "example": { "requestId": "schedule-edit-202701-01", "version": 2, "memo": "회의실 변경" },
+            }
+      responses:
+        "200":
+          {
+            "description": "기존 제안의 현재 상태",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Proposal" } } },
+          }
+        "202":
+          description: "웹 승인 대기"
+          content:
+            "application/json":
+              schema: { "$ref": "#/components/schemas/Proposal" }
+              example:
+                proposalId: "8b937e5a-7c91-4bc7-ac66-d7cd256fe087"
+                approvalUrl: "https://personal-life-hub-green.vercel.app/approve/8b937e5a-7c91-4bc7-ac66-d7cd256fe087"
+                status: "pending"
+                expiresAt: "2027-01-08T03:10:00.000Z"
+                recordId: null
+        "400":
+          {
+            "description": "잘못된 입력",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "401":
+          {
+            "description": "Bearer 인증 실패",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "403":
+          {
+            "description": "상세 권한 없음",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "404":
+          {
+            "description": "대상 없음",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "405":
+          {
+            "description": "허용되지 않은 메서드",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "409":
+          description: "중복, 요청 ID 재사용 또는 버전 충돌"
+          content:
+            "application/json":
+              schema: { "$ref": "#/components/schemas/Error" }
+              example:
+                {
+                  "error":
+                    {
+                      "code": "duplicate",
+                      "message": "기존 기록을 확인하고 해당 ID를 사용해 주세요.",
+                      "existingIds": ["PERSON_ID"],
+                    },
+                }
+        "503":
+          {
+            "description": "일시적 서비스 오류",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+  "/api/ext/events":
+    get:
+      operationId: "listEventRecords"
+      summary: "경조사와 인사 조회. 민감한 상세 필드는 제외한다."
+      parameters:
+        [
+          {
+            "name": "personId",
+            "in": "query",
+            "required": false,
+            "schema":
+              {
+                "type": "string",
+                "description": "조회에서 반환된 ID. Google 일정의 google: 접두사를 보존한다.",
+                "maxLength": 200,
+              },
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "format": "date", "example": "2027-01-08" },
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "format": "date", "example": "2027-01-08" },
+          },
+          {
+            "name": "event_type",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "enum": ["조의금", "축의금", "선물", "새해인사", "명절인사"] },
+          },
+          {
+            "name": "direction",
+            "in": "query",
+            "required": false,
+            "schema":
+              {
+                "type": "string",
+                "enum": ["received", "given"],
+                "description": "received는 수령, given은 전달",
+              },
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "description": "행사명 또는 이름", "maxLength": 200 },
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "minimum": 1, "maximum": 50, "default": 20 },
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "minimum": 0, "maximum": 2147483647, "default": 0 },
+          },
+        ]
+      x-openai-isConsequential: false
+      responses:
+        "200":
+          description: "조회 성공"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                additionalProperties: false
+                properties:
+                  items: { "type": "array", "items": { "$ref": "#/components/schemas/Event" } }
+                  total: { "type": "integer", "minimum": 0, "maximum": 2147483647 }
+                  limit: { "type": "integer", "minimum": 1, "maximum": 50 }
+                  offset: { "type": "integer", "minimum": 0, "maximum": 2147483647 }
+                required: ["items", "total", "limit", "offset"]
+        "400":
+          {
+            "description": "잘못된 입력",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "401":
+          {
+            "description": "Bearer 인증 실패",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "403":
+          {
+            "description": "상세 권한 없음",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "404":
+          {
+            "description": "대상 없음",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "405":
+          {
+            "description": "허용되지 않은 메서드",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "409":
+          description: "중복, 요청 ID 재사용 또는 버전 충돌"
+          content:
+            "application/json":
+              schema: { "$ref": "#/components/schemas/Error" }
+              example:
+                {
+                  "error":
+                    {
+                      "code": "duplicate",
+                      "message": "기존 기록을 확인하고 해당 ID를 사용해 주세요.",
+                      "existingIds": ["PERSON_ID"],
+                    },
+                }
+        "503":
+          {
+            "description": "일시적 서비스 오류",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+    post:
+      operationId: "proposeEvent"
+      summary: "사전 검색 후 경조사 등록 제안"
+      parameters: []
+      x-openai-isConsequential: true
+      description: "등록 또는 수정 제안만 만든다. 사용자에게 approvalUrl을 표시하고, 웹 승인 후 getProposal로 결과를 확인한다. 요청을 재시도할 때는 requestId를 유지한다."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema: { "$ref": "#/components/schemas/CreateEvent" }
+            example:
+              {
+                "requestId": "event-202701-01",
+                "personId": "PERSON_ID",
+                "title": "가상 행사",
+                "date": "2027-01-08",
+                "event_type": "조의금",
+                "direction": "given",
+                "amount": 50000,
+              }
+      responses:
+        "200":
+          {
+            "description": "기존 제안의 현재 상태",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Proposal" } } },
+          }
+        "202":
+          description: "웹 승인 대기"
+          content:
+            "application/json":
+              schema: { "$ref": "#/components/schemas/Proposal" }
+              example:
+                proposalId: "8b937e5a-7c91-4bc7-ac66-d7cd256fe087"
+                approvalUrl: "https://personal-life-hub-green.vercel.app/approve/8b937e5a-7c91-4bc7-ac66-d7cd256fe087"
+                status: "pending"
+                expiresAt: "2027-01-08T03:10:00.000Z"
+                recordId: null
+        "400":
+          {
+            "description": "잘못된 입력",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "401":
+          {
+            "description": "Bearer 인증 실패",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "403":
+          {
+            "description": "상세 권한 없음",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "404":
+          {
+            "description": "대상 없음",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "405":
+          {
+            "description": "허용되지 않은 메서드",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "409":
+          description: "중복, 요청 ID 재사용 또는 버전 충돌"
+          content:
+            "application/json":
+              schema: { "$ref": "#/components/schemas/Error" }
+              example:
+                {
+                  "error":
+                    {
+                      "code": "duplicate",
+                      "message": "기존 기록을 확인하고 해당 ID를 사용해 주세요.",
+                      "existingIds": ["PERSON_ID"],
+                    },
+                }
+        "503":
+          {
+            "description": "일시적 서비스 오류",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+  "/api/ext/events/{id}":
+    get:
+      operationId: "getEvent"
+      summary: "경조사와 인사 단건 조회. 요청한 상세 필드만 반환한다."
+      parameters:
+        [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema":
+              {
+                "type": "string",
+                "description": "조회에서 반환된 ID. Google 일정의 google: 접두사를 보존한다.",
+                "maxLength": 200,
+              },
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "schema":
+              {
+                "type": "string",
+                "description": "상세 권한이 필요하다. 필요한 이름만 쉼표로 연결한다.",
+                "enum": ["amount", "memo", "amount,memo", "memo,amount"],
+              },
+          },
+        ]
+      x-openai-isConsequential: false
+      responses:
+        "200":
+          {
+            "description": "조회 성공",
+            "content":
+              { "application/json": { "schema": { "$ref": "#/components/schemas/EventDetail" } } },
+          }
+        "400":
+          {
+            "description": "잘못된 입력",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "401":
+          {
+            "description": "Bearer 인증 실패",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "403":
+          {
+            "description": "상세 권한 없음",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "404":
+          {
+            "description": "대상 없음",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "405":
+          {
+            "description": "허용되지 않은 메서드",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "409":
+          description: "중복, 요청 ID 재사용 또는 버전 충돌"
+          content:
+            "application/json":
+              schema: { "$ref": "#/components/schemas/Error" }
+              example:
+                {
+                  "error":
+                    {
+                      "code": "duplicate",
+                      "message": "기존 기록을 확인하고 해당 ID를 사용해 주세요.",
+                      "existingIds": ["PERSON_ID"],
+                    },
+                }
+        "503":
+          {
+            "description": "일시적 서비스 오류",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+  "/api/ext/proposals/{id}":
+    get:
+      operationId: "getProposal"
+      summary: "같은 키로 제안 상태와 완료된 기록 ID 조회"
+      parameters:
+        [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+          },
+        ]
+      x-openai-isConsequential: false
+      responses:
+        "200":
+          {
+            "description": "조회 성공",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Proposal" } } },
+          }
+        "400":
+          {
+            "description": "잘못된 입력",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "401":
+          {
+            "description": "Bearer 인증 실패",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "403":
+          {
+            "description": "상세 권한 없음",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "404":
+          {
+            "description": "대상 없음",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "405":
+          {
+            "description": "허용되지 않은 메서드",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+        "409":
+          description: "중복, 요청 ID 재사용 또는 버전 충돌"
+          content:
+            "application/json":
+              schema: { "$ref": "#/components/schemas/Error" }
+              example:
+                {
+                  "error":
+                    {
+                      "code": "duplicate",
+                      "message": "기존 기록을 확인하고 해당 ID를 사용해 주세요.",
+                      "existingIds": ["PERSON_ID"],
+                    },
+                }
+        "503":
+          {
+            "description": "일시적 서비스 오류",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } },
+          }
+components:
+  securitySchemes:
+    {
+      "bearerAuth":
+        {
+          "type": "http",
+          "scheme": "bearer",
+          "description": "서비스별 API 키. 웹 로그인 비밀번호를 사용하지 않는다.",
+        },
+    }
+  schemas:
+    Person:
+      type: "object"
+      additionalProperties: false
+      properties:
+        id:
+          {
+            "type": "string",
+            "description": "조회에서 반환된 ID. Google 일정의 google: 접두사를 보존한다.",
+            "maxLength": 200,
+          }
+        name: { "type": "string", "description": "이름", "maxLength": 80 }
+        company: { "type": "string", "description": "소속", "maxLength": 200 }
+        jobTitle: { "type": "string", "description": "직함", "maxLength": 200 }
+        tags:
+          { "type": "array", "items": { "type": "string", "description": "관계 태그", "maxLength": 80 } }
+        lastMet: { "type": "string", "format": "date", "example": "2027-01-08", "nullable": true }
+      required: ["id", "name", "company", "jobTitle", "tags", "lastMet"]
+    PersonDetail:
+      type: "object"
+      additionalProperties: false
+      properties:
+        id:
+          {
+            "type": "string",
+            "description": "조회에서 반환된 ID. Google 일정의 google: 접두사를 보존한다.",
+            "maxLength": 200,
+          }
+        name: { "type": "string", "description": "이름", "maxLength": 80 }
+        company: { "type": "string", "description": "소속", "maxLength": 200 }
+        jobTitle: { "type": "string", "description": "직함", "maxLength": 200 }
+        tags:
+          { "type": "array", "items": { "type": "string", "description": "관계 태그", "maxLength": 80 } }
+        lastMet: { "type": "string", "format": "date", "example": "2027-01-08", "nullable": true }
+        phoneNumbers:
+          {
+            "type": "array",
+            "items": { "type": "string", "description": "전화번호 문자열", "maxLength": 40 },
+          }
+        notes:
+          type: "array"
+          items:
+            type: "object"
+            additionalProperties: false
+            properties:
+              {
+                "date": { "type": "string", "format": "date", "example": "2027-01-08" },
+                "text": { "type": "string", "description": "메모 본문", "maxLength": 10000 },
+              }
+            required: ["date", "text"]
+      required: ["id", "name", "company", "jobTitle", "tags", "lastMet"]
+    Restaurant:
+      type: "object"
+      additionalProperties: false
+      properties:
+        id:
+          {
+            "type": "string",
+            "description": "조회에서 반환된 ID. Google 일정의 google: 접두사를 보존한다.",
+            "maxLength": 200,
+          }
+        name: { "type": "string", "description": "식당명", "maxLength": 100 }
+        area:
+          {
+            "type": "string",
+            "description": "지역. 검색 결과의 기존 표기를 우선한다.",
+            "maxLength": 180,
+          }
+        subLocation:
+          { "type": "string", "description": "지역 내 세부 위치. 생략 가능", "maxLength": 180 }
+        cuisineCategory: { "type": "string", "description": "음식 대분류", "maxLength": 200 }
+        cuisines:
+          {
+            "type": "array",
+            "items": { "type": "string", "description": "음식 종류", "maxLength": 200 },
+          }
+        room: { "type": "string", "enum": ["yes", "no", "unknown"] }
+        rating: { "type": "integer", "minimum": 1, "maximum": 5, "nullable": true }
+      required: ["id", "name", "area", "subLocation", "cuisineCategory", "cuisines", "room", "rating"]
+    RestaurantDetail:
+      type: "object"
+      additionalProperties: false
+      properties:
+        id:
+          {
+            "type": "string",
+            "description": "조회에서 반환된 ID. Google 일정의 google: 접두사를 보존한다.",
+            "maxLength": 200,
+          }
+        name: { "type": "string", "description": "식당명", "maxLength": 100 }
+        area:
+          {
+            "type": "string",
+            "description": "지역. 검색 결과의 기존 표기를 우선한다.",
+            "maxLength": 180,
+          }
+        subLocation:
+          { "type": "string", "description": "지역 내 세부 위치. 생략 가능", "maxLength": 180 }
+        cuisineCategory: { "type": "string", "description": "음식 대분류", "maxLength": 200 }
+        cuisines:
+          {
+            "type": "array",
+            "items": { "type": "string", "description": "음식 종류", "maxLength": 200 },
+          }
+        room: { "type": "string", "enum": ["yes", "no", "unknown"] }
+        rating: { "type": "integer", "minimum": 1, "maximum": 5, "nullable": true }
+        phone: { "type": "string", "description": "전화번호", "maxLength": 200 }
+        review: { "type": "string", "description": "후기", "maxLength": 10000 }
+      required: ["id", "name", "area", "subLocation", "cuisineCategory", "cuisines", "room", "rating"]
+    Schedule:
+      type: "object"
+      additionalProperties: false
+      properties:
+        title: { "type": "string", "description": "제목", "maxLength": 200 }
+        start:
+          {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}$",
+            "description": "한국 시간 YYYY-MM-DDTHH:mm",
+            "example": "2027-01-08T12:00",
+          }
+        end:
+          {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}$",
+            "description": "한국 시간 YYYY-MM-DDTHH:mm",
+            "example": "2027-01-08T12:00",
+          }
+        personIds:
+          {
+            "type": "array",
+            "items":
+              {
+                "type": "string",
+                "description": "조회에서 반환된 ID. Google 일정의 google: 접두사를 보존한다.",
+                "maxLength": 200,
+              },
+            "maxItems": 20,
+          }
+        restaurantId:
+          {
+            "type": "string",
+            "description": "조회에서 반환된 ID. Google 일정의 google: 접두사를 보존한다.",
+            "maxLength": 200,
+            "nullable": true,
+          }
+        kind: { "type": "string", "enum": ["", "점심", "저녁", "회의", "아침", "커피", "기타"] }
+        id:
+          {
+            "type": "string",
+            "description": "조회에서 반환된 ID. Google 일정의 google: 접두사를 보존한다.",
+            "maxLength": 200,
+          }
+        version: { "type": "integer", "minimum": 0, "maximum": 2147483647 }
+        etag:
+          {
+            "type": "string",
+            "description": "Google 일정은 조회한 etag를 그대로 전달한다.",
+            "maxLength": 200,
+            "nullable": true,
+          }
+        google: { "type": "boolean" }
+        allDay: { "type": "boolean" }
+        cancelled: { "type": "boolean" }
+        readOnly: { "type": "boolean" }
+      required:
+        [
+          "id",
+          "title",
+          "start",
+          "end",
+          "personIds",
+          "restaurantId",
+          "kind",
+          "version",
+          "etag",
+          "google",
+          "allDay",
+          "cancelled",
+          "readOnly",
+        ]
+    Event:
+      type: "object"
+      additionalProperties: false
+      properties:
+        id:
+          {
+            "type": "string",
+            "description": "조회에서 반환된 ID. Google 일정의 google: 접두사를 보존한다.",
+            "maxLength": 200,
+          }
+        personId:
+          {
+            "type": "string",
+            "description": "조회에서 반환된 ID. Google 일정의 google: 접두사를 보존한다.",
+            "maxLength": 200,
+            "nullable": true,
+          }
+        name: { "type": "string", "description": "이름", "maxLength": 80 }
+        title: { "type": "string", "description": "행사명", "maxLength": 200 }
+        subject: { "type": "string", "enum": ["개인", "단체", "무명"] }
+        event_type: { "type": "string", "enum": ["조의금", "축의금", "선물", "새해인사", "명절인사"] }
+        direction:
+          {
+            "type": "string",
+            "enum": ["received", "given"],
+            "description": "received는 수령, given은 전달",
+          }
+        date: { "type": "string", "format": "date", "example": "2027-01-08", "nullable": true }
+      required: ["id", "personId", "name", "title", "subject", "event_type", "direction", "date"]
+    EventDetail:
+      type: "object"
+      additionalProperties: false
+      properties:
+        id:
+          {
+            "type": "string",
+            "description": "조회에서 반환된 ID. Google 일정의 google: 접두사를 보존한다.",
+            "maxLength": 200,
+          }
+        personId:
+          {
+            "type": "string",
+            "description": "조회에서 반환된 ID. Google 일정의 google: 접두사를 보존한다.",
+            "maxLength": 200,
+            "nullable": true,
+          }
+        name: { "type": "string", "description": "이름", "maxLength": 80 }
+        title: { "type": "string", "description": "행사명", "maxLength": 200 }
+        subject: { "type": "string", "enum": ["개인", "단체", "무명"] }
+        event_type: { "type": "string", "enum": ["조의금", "축의금", "선물", "새해인사", "명절인사"] }
+        direction:
+          {
+            "type": "string",
+            "enum": ["received", "given"],
+            "description": "received는 수령, given은 전달",
+          }
+        date: { "type": "string", "format": "date", "example": "2027-01-08", "nullable": true }
+        amount: { "type": "integer", "minimum": 1, "maximum": 2147483647, "nullable": true }
+        memo:
+          {
+            "type": "string",
+            "description": "개인 메모. 변경 전 웹에서 전후 값을 확인한다.",
+            "maxLength": 1000,
+          }
+      required: ["id", "personId", "name", "title", "subject", "event_type", "direction", "date"]
+    CreatePerson:
+      type: "object"
+      additionalProperties: false
+      properties:
+        requestId:
+          {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{8,100}$",
+            "description": "새 작업마다 고유한 문자열. 같은 요청을 재시도할 때만 재사용한다.",
+          }
+        name: { "type": "string", "description": "이름", "maxLength": 80 }
+        company: { "type": "string", "description": "소속", "maxLength": 200 }
+        jobTitle: { "type": "string", "description": "직함", "maxLength": 200 }
+        phoneNumbers:
+          {
+            "type": "array",
+            "items": { "type": "string", "description": "전화번호 문자열", "maxLength": 40 },
+            "maxItems": 20,
+          }
+        tags:
+          {
+            "type": "array",
+            "items": { "type": "string", "description": "관계 태그", "maxLength": 80 },
+            "maxItems": 20,
+          }
+      required: ["requestId", "name"]
+    CreateRestaurant:
+      type: "object"
+      additionalProperties: false
+      properties:
+        requestId:
+          {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{8,100}$",
+            "description": "새 작업마다 고유한 문자열. 같은 요청을 재시도할 때만 재사용한다.",
+          }
+        name: { "type": "string", "description": "식당명", "maxLength": 100 }
+        area:
+          {
+            "type": "string",
+            "description": "지역. 검색 결과의 기존 표기를 우선한다.",
+            "maxLength": 180,
+          }
+        subLocation:
+          { "type": "string", "description": "지역 내 세부 위치. 생략 가능", "maxLength": 180 }
+        category: { "type": "string", "description": "음식 대분류", "maxLength": 200 }
+        cuisine: { "type": "string", "description": "음식 종류", "maxLength": 200 }
+        room: { "type": "string", "enum": ["yes", "no", "unknown"] }
+        rating: { "type": "integer", "minimum": 1, "maximum": 5 }
+      required: ["requestId", "name", "area"]
+    CreateSchedule:
+      type: "object"
+      additionalProperties: false
+      properties:
+        requestId:
+          {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{8,100}$",
+            "description": "새 작업마다 고유한 문자열. 같은 요청을 재시도할 때만 재사용한다.",
+          }
+        title: { "type": "string", "description": "제목", "maxLength": 200 }
+        start:
+          {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}$",
+            "description": "한국 시간 YYYY-MM-DDTHH:mm",
+            "example": "2027-01-08T12:00",
+          }
+        end:
+          {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}$",
+            "description": "한국 시간 YYYY-MM-DDTHH:mm",
+            "example": "2027-01-08T12:00",
+          }
+        personIds:
+          {
+            "type": "array",
+            "items":
+              {
+                "type": "string",
+                "description": "조회에서 반환된 ID. Google 일정의 google: 접두사를 보존한다.",
+                "maxLength": 200,
+              },
+            "maxItems": 20,
+          }
+        restaurantId:
+          {
+            "type": "string",
+            "description": "조회에서 반환된 ID. Google 일정의 google: 접두사를 보존한다.",
+            "maxLength": 200,
+            "nullable": true,
+          }
+        kind: { "type": "string", "enum": ["", "점심", "저녁", "회의", "아침", "커피", "기타"] }
+        memo:
+          {
+            "type": "string",
+            "description": "개인 메모. 변경 전 웹에서 전후 값을 확인한다.",
+            "maxLength": 1000,
+          }
+      required: ["requestId", "title", "start", "end"]
+    UpdateSchedule:
+      type: "object"
+      additionalProperties: false
+      properties:
+        requestId:
+          {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{8,100}$",
+            "description": "새 작업마다 고유한 문자열. 같은 요청을 재시도할 때만 재사용한다.",
+          }
+        version: { "type": "integer", "minimum": 0, "maximum": 2147483647 }
+        etag:
+          {
+            "type": "string",
+            "description": "Google 일정은 조회한 etag를 그대로 전달한다.",
+            "maxLength": 200,
+            "nullable": true,
+          }
+        title: { "type": "string", "description": "제목", "maxLength": 200 }
+        start:
+          {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}$",
+            "description": "한국 시간 YYYY-MM-DDTHH:mm",
+            "example": "2027-01-08T12:00",
+          }
+        end:
+          {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}$",
+            "description": "한국 시간 YYYY-MM-DDTHH:mm",
+            "example": "2027-01-08T12:00",
+          }
+        personIds:
+          {
+            "type": "array",
+            "items":
+              {
+                "type": "string",
+                "description": "조회에서 반환된 ID. Google 일정의 google: 접두사를 보존한다.",
+                "maxLength": 200,
+              },
+            "maxItems": 20,
+          }
+        restaurantId:
+          {
+            "type": "string",
+            "description": "조회에서 반환된 ID. Google 일정의 google: 접두사를 보존한다.",
+            "maxLength": 200,
+            "nullable": true,
+          }
+        kind: { "type": "string", "enum": ["", "점심", "저녁", "회의", "아침", "커피", "기타"] }
+        memo:
+          {
+            "type": "string",
+            "description": "개인 메모. 변경 전 웹에서 전후 값을 확인한다.",
+            "maxLength": 1000,
+          }
+      required: ["requestId", "version"]
+      description: "변경 필드가 하나 이상 필요하다. 생략한 항목은 보존한다. 기존 메모 수정은 사용자 확인 필수."
+    CreateEvent:
+      type: "object"
+      additionalProperties: false
+      properties:
+        requestId:
+          {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{8,100}$",
+            "description": "새 작업마다 고유한 문자열. 같은 요청을 재시도할 때만 재사용한다.",
+          }
+        personId:
+          {
+            "type": "string",
+            "description": "조회에서 반환된 ID. Google 일정의 google: 접두사를 보존한다.",
+            "maxLength": 200,
+          }
+        title: { "type": "string", "description": "행사명", "maxLength": 200 }
+        event_type: { "type": "string", "enum": ["조의금", "축의금", "선물"] }
+        direction:
+          {
+            "type": "string",
+            "enum": ["received", "given"],
+            "description": "received는 수령, given은 전달",
+          }
+        date: { "type": "string", "format": "date", "example": "2027-01-08" }
+        amount:
+          {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647,
+            "description": "원 단위 양의 정수. 조의금과 축의금에는 필수. 선물에만 생략 가능.",
+          }
+        memo:
+          {
+            "type": "string",
+            "description": "개인 메모. 변경 전 웹에서 전후 값을 확인한다.",
+            "maxLength": 1000,
+          }
+      required: ["requestId", "personId", "title", "event_type", "direction", "date"]
+    Proposal:
+      type: "object"
+      additionalProperties: false
+      properties:
+        proposalId: { "type": "string", "format": "uuid" }
+        approvalUrl:
+          {
+            "type": "string",
+            "format": "uri",
+            "description": "사용자에게 표시할 웹 승인 링크. 링크를 열어도 저장되지 않는다.",
+          }
+        status:
+          {
+            "type": "string",
+            "enum": ["pending", "executing", "done", "cancelled", "expired", "conflict", "retry"],
+          }
+        expiresAt: { "type": "string", "format": "date-time" }
+        recordId:
+          {
+            "type": "string",
+            "description": "조회에서 반환된 ID. Google 일정의 google: 접두사를 보존한다.",
+            "maxLength": 200,
+            "nullable": true,
+          }
+      required: ["proposalId", "approvalUrl", "status", "expiresAt", "recordId"]
+    Error:
+      type: "object"
+      additionalProperties: false
+      properties:
+        error:
+          type: "object"
+          additionalProperties: false
+          properties:
+            code:
+              type: "string"
+              enum:
+                [
+                  "invalid_request",
+                  "unauthorized",
+                  "detail_forbidden",
+                  "not_found",
+                  "method_not_allowed",
+                  "duplicate",
+                  "request_id_conflict",
+                  "version_conflict",
+                  "calendar_unavailable",
+                  "unavailable",
+                ]
+            message: { "type": "string" }
+            existingIds:
+              {
+                "type": "array",
+                "items":
+                  {
+                    "type": "string",
+                    "description": "조회에서 반환된 ID. Google 일정의 google: 접두사를 보존한다.",
+                    "maxLength": 200,
+                  },
+              }
+          required: ["code", "message"]
+      required: ["error"]
+    ScheduleDetail:
+      type: "object"
+      additionalProperties: false
+      properties:
+        title: { "type": "string", "description": "제목", "maxLength": 200 }
+        start:
+          {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}$",
+            "description": "한국 시간 YYYY-MM-DDTHH:mm",
+            "example": "2027-01-08T12:00",
+          }
+        end:
+          {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}$",
+            "description": "한국 시간 YYYY-MM-DDTHH:mm",
+            "example": "2027-01-08T12:00",
+          }
+        personIds:
+          {
+            "type": "array",
+            "items":
+              {
+                "type": "string",
+                "description": "조회에서 반환된 ID. Google 일정의 google: 접두사를 보존한다.",
+                "maxLength": 200,
+              },
+            "maxItems": 20,
+          }
+        restaurantId:
+          {
+            "type": "string",
+            "description": "조회에서 반환된 ID. Google 일정의 google: 접두사를 보존한다.",
+            "maxLength": 200,
+            "nullable": true,
+          }
+        kind: { "type": "string", "enum": ["", "점심", "저녁", "회의", "아침", "커피", "기타"] }
+        id:
+          {
+            "type": "string",
+            "description": "조회에서 반환된 ID. Google 일정의 google: 접두사를 보존한다.",
+            "maxLength": 200,
+          }
+        version: { "type": "integer", "minimum": 0, "maximum": 2147483647 }
+        etag:
+          {
+            "type": "string",
+            "description": "Google 일정은 조회한 etag를 그대로 전달한다.",
+            "maxLength": 200,
+            "nullable": true,
+          }
+        google: { "type": "boolean" }
+        allDay: { "type": "boolean" }
+        cancelled: { "type": "boolean" }
+        readOnly: { "type": "boolean" }
+        memo:
+          {
+            "type": "string",
+            "description": "개인 메모. 변경 전 웹에서 전후 값을 확인한다.",
+            "maxLength": 1000,
+          }
+      required:
+        [
+          "id",
+          "title",
+          "start",
+          "end",
+          "personIds",
+          "restaurantId",
+          "kind",
+          "version",
+          "etag",
+          "google",
+          "allDay",
+          "cancelled",
+          "readOnly",
+        ]

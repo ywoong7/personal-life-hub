@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { MessageCircle, Mic, MicOff, Send, Volume2, VolumeX, X } from "lucide-react";
 import { useDictation } from "@/lib/use-dictation";
-import { useLiveAssistant } from "./live-assistant";
+import { echoTailMs, useLiveAssistant } from "./live-assistant";
 
 type Card = {
   id: string;
@@ -27,7 +27,9 @@ export function Assistant() {
   const [open, setOpen] = useState(false);
   const [speaking, setSpeaking] = useState<number | null>(null);
   const [conversation, setConversation] = useState(false);
-  const live = useLiveAssistant();
+  const [handsFree, setHandsFree] = useState(false);
+  const live = useLiveAssistant(handsFree);
+  const resumeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [trial, setTrial] = useState(false);
   const [nextTurn, setNextTurn] = useState(0);
   const session = useRef<AbortController | null>(null);
@@ -37,6 +39,8 @@ export function Assistant() {
   });
 
   function stopSpeech() {
+    if (resumeTimer.current) clearTimeout(resumeTimer.current);
+    resumeTimer.current = null;
     if (!speech.current) return;
     speech.current = null;
     window.speechSynthesis.cancel();
@@ -44,6 +48,7 @@ export function Assistant() {
   }
   useEffect(
     () => () => {
+      if (resumeTimer.current) clearTimeout(resumeTimer.current);
       if (speech.current) {
         speech.current = null;
         window.speechSynthesis.cancel();
@@ -98,6 +103,7 @@ export function Assistant() {
       if (speech.current !== utterance) return;
       speech.current = null;
       setSpeaking(null);
+      if (resume && !handsFree && session.current) resumeListening();
     };
     utterance.onerror = () => {
       if (speech.current !== utterance) return;
@@ -107,7 +113,15 @@ export function Assistant() {
     speech.current = utterance;
     setSpeaking(index);
     window.speechSynthesis.speak(utterance);
-    if (resume && session.current) setNextTurn((value) => value + 1);
+    if (resume && handsFree && session.current) setNextTurn((value) => value + 1);
+  }
+
+  function resumeListening() {
+    const voice = session.current;
+    resumeTimer.current = setTimeout(() => {
+      resumeTimer.current = null;
+      if (voice && session.current === voice) setNextTurn((value) => value + 1);
+    }, echoTailMs);
   }
   const [height, setHeight] = useState(0);
   const [offset, setOffset] = useState(0);
@@ -323,7 +337,7 @@ export function Assistant() {
               </button>
             </div>
           </header>
-          <div className="flex items-center justify-between gap-2 border-b border-line px-3 py-1">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-1">
             <button
               type="button"
               aria-pressed={!!live.status}
@@ -344,6 +358,12 @@ export function Assistant() {
               {live.status ? <MicOff size={17} /> : <Mic size={17} />}
               {live.status ? "실시간 음성 종료" : "실시간 음성"}
             </button>
+            <label className="flex items-center gap-1 text-xs text-muted">
+              <input type="checkbox" checked={handsFree}
+                disabled={!!live.status || conversation || busy || dictation.listening}
+                onChange={(e) => setHandsFree(e.target.checked)} />
+              말로 끼어들기 (헤드폰)
+            </label>
             {process.env.NODE_ENV === "development" && !live.status && (
               <label className="flex items-center gap-1 text-xs text-muted">
                 <input
@@ -361,6 +381,11 @@ export function Assistant() {
               <p role="status" className="font-semibold text-brand-700">
                 {live.status}
               </p>
+              {live.speaking && (
+                <button type="button" className="secondary-button min-h-10 px-3 py-2 text-xs" onClick={live.interrupt}>
+                  끊고 말하기
+                </button>
+              )}
               <p className="text-xs text-muted">조회 전용 · 최대 5분 · 음성이 Gemini로 전송됩니다.</p>
               <p className="max-h-36 overflow-y-auto whitespace-pre-wrap">{live.transcript}</p>
             </div>
@@ -481,8 +506,8 @@ export function Assistant() {
                 {busy
                   ? "답변을 준비하고 있어요."
                   : speaking !== null
-                    ? "말씀하시면 읽기를 멈춰요."
-                    : "듣고 있어요. 말을 마치면 자동으로 전송합니다."}
+                    ? handsFree ? "말씀하시면 읽기를 멈춰요." : "답변을 읽고 있어요. 중간에 끊으려면 버튼을 눌러 주세요."
+                    : dictation.listening ? "듣고 있어요. 말을 마치면 자동으로 전송합니다." : "듣기 준비 중…"}
               </p>
               {(speaking !== null || busy) && (
                 <button
@@ -496,7 +521,7 @@ export function Assistant() {
                     }
                     stopSpeech();
                     dictation.cancel();
-                    setNextTurn((value) => value + 1);
+                    resumeListening();
                   }}
                 >
                   끊고 말하기

@@ -1,0 +1,107 @@
+"use client";
+import Link from "next/link";
+import { useState } from "react";
+
+const states: Record<string, string> = {
+  done: "저장했습니다.",
+  cancelled: "취소했습니다.",
+  conflict: "기록이 변경되었습니다. 다시 조회하고 새 제안을 요청해 주세요.",
+  expired: "확인 시간이 지났습니다.",
+  retry: "저장 결과를 확인하려면 다시 실행해 주세요.",
+  executing: "처리 중입니다. 결과를 확인하려면 다시 실행해 주세요.",
+};
+type Props = {
+  id: string;
+  client: string;
+  label?: string;
+  before?: string;
+  after?: string;
+  state: string;
+  expires: string;
+};
+export function ApprovalCard({ id, client, label, before, after, state, expires }: Props) {
+  const [result, setResult] = useState({ state, message: states[state] });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const pending = result.state === "pending";
+  const actionable = pending || ["retry", "executing"].includes(result.state);
+  async function submit(action: "execute" | "cancel") {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const response = await fetch("/api/assistant/external", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, action }),
+      });
+      if (response.status === 403) {
+        location.replace("/login?approvalId=" + id);
+        return;
+      }
+      if (!response.ok) throw Error();
+      setResult(await response.json());
+    } catch {
+      setError("처리 상태를 확인하지 못했습니다. 새로고침해 주세요.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="mx-auto max-w-xl px-4 py-8">
+      <div className="card-panel space-y-5 p-5 sm:p-7">
+        <h1 className="text-xl font-bold">{label ?? "외부 AI 요청"}</h1>
+        <p className="text-sm text-muted">
+          요청 출처 {client === "pickle" ? "피클" : client === "chatgpt" ? "ChatGPT" : "외부 API"}
+        </p>
+        {actionable && (
+          <>
+            {before && (
+              <div>
+                <h2 className="mb-2 font-semibold">변경 전</h2>
+                <p className="whitespace-pre-wrap break-words text-muted">{before}</p>
+              </div>
+            )}
+            <div>
+              <h2 className="mb-2 font-semibold">{before ? "변경 후" : "저장할 내용"}</h2>
+              <p className="whitespace-pre-wrap break-words">{after}</p>
+            </div>
+            <p className="text-sm text-muted">
+              {new Date(expires).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" })}까지 확인해 주세요.
+            </p>
+          </>
+        )}
+        {result.message && (
+          <p role="status" className="whitespace-pre-wrap break-words font-semibold">
+            {result.message}
+          </p>
+        )}
+        {error && (
+          <p role="alert" className="text-red-700">
+            {error}
+          </p>
+        )}
+        {actionable ? (
+          <div className="flex gap-2">
+            {pending && (
+              <button
+                className="secondary-button flex-1"
+                disabled={busy}
+                onClick={() => submit("cancel")}
+              >
+                취소
+              </button>
+            )}
+            <button className="primary-button flex-1" disabled={busy} onClick={() => submit("execute")}>
+              {busy ? "처리 중…" : pending ? "실행" : "다시 실행"}
+            </button>
+          </div>
+        ) : (
+          <Link className="secondary-button w-full" href="/people">
+            Lifehub로 돌아가기
+          </Link>
+        )}
+      </div>
+    </section>
+  );
+}

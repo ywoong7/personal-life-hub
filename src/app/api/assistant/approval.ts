@@ -4,6 +4,9 @@ import { uniqueStrings } from "@/lib/contacts";
 import { storedSchedule } from "@/lib/data/stored-schedule";
 import { CalendarConflict } from "../schedule/google";
 import { saveSchedule } from "../schedule/service";
+import { saveEntry } from "../person-events/service";
+import { findPhoneMatches } from "@/lib/contacts";
+import { mergeRestaurants } from "@/lib/data/backup";
 import type { Proposal } from "./tools";
 
 export async function propose(session: string, proposal: Proposal) {
@@ -53,10 +56,13 @@ export async function approve(session: string, id: string, action: "execute" | "
       const [lock] =
         await tx`select state,expires_at<=now() as expired from assistant_proposals where id=${id} and session_hash=${session} for update`;
       if (lock.state === "done") return { state: "done", message: "이미 저장되었습니다." };
+      if (lock.state === "conflict")
+        return { state: "conflict", message: "기록이 변경되었습니다. 다시 조회해 주세요." };
       if (lock.expired || lock.state !== "executing")
         return { state: "expired", message: "제안을 다시 확인해 주세요." };
       const hub = await readHub(tx);
       if (hub.revision !== proposal.revision) throw new CalendarConflict();
+      let resultId: string;
       if (proposal.kind === "schedule") {
         const item = proposal.item;
         const [revision] = await tx`select revision::text from hub_state for share`;
@@ -65,12 +71,54 @@ export async function approve(session: string, id: string, action: "execute" | "
           item.people.some((id) => !hub.people.some((p) => p.id === id))
         )
           throw new CalendarConflict();
-        await saveSchedule(tx, item, proposal.connected, row.state !== "pending");
+        if (session.startsWith("ext:")) {
+          // Serialize competing approvals for the same title and time.
+          const slot = JSON.stringify([item.title, item.start, item.end]);
+          await tx`select pg_advisory_xact_lock(hashtextextended(${slot},0))`;
+          const rows = await tx`select data,version,restaurant_id from schedules where id<>${item.id}`;
+          if (
+            rows.some((r) => {
+              const saved = storedSchedule({
+                data: r.data,
+                version: r.version,
+                restaurant_id: r.restaurant_id,
+              });
+              return (
+                !saved.removed &&
+                !saved.cancelled &&
+                saved.title === item.title &&
+                saved.start === item.start &&
+                saved.end === item.end
+              );
+            })
+          )
+            throw new CalendarConflict();
+        }
+        resultId = await saveSchedule(tx, item, proposal.connected, row.state !== "pending");
+      } else if (proposal.kind === "event") {
+        const [revision] = await tx`select revision::text from hub_state for share`;
+        const personId = proposal.item.personId;
+        if (revision.revision !== proposal.revision || !hub.people.some((p) => p.id === personId))
+          throw new CalendarConflict();
+        resultId = (await saveEntry(tx, proposal.item, true))!;
       } else {
+        resultId = proposal.item.id;
         if (proposal.kind === "person") {
+          if (
+            session.startsWith("ext:") &&
+            (findPhoneMatches(proposal.item.phoneNumbers, hub.people).length ||
+              hub.people.some(
+                (p) =>
+                  p.name.trim().normalize("NFC").toLowerCase() ===
+                  proposal.item.name.normalize("NFC").toLowerCase(),
+              ))
+          )
+            throw new CalendarConflict();
           hub.people.unshift(proposal.item);
           hub.personTags = collectPersonTags(hub.people, hub.personTags);
         } else {
+          if (session.startsWith("ext:") && mergeRestaurants(hub.restaurants, [proposal.item]).skipped)
+            throw new CalendarConflict();
           hub.restaurants.unshift(proposal.item);
           hub.cuisines = uniqueStrings([
             ...hub.cuisines,
@@ -79,7 +127,11 @@ export async function approve(session: string, id: string, action: "execute" | "
         }
         if (!(await writeHub(hub, tx))) throw new CalendarConflict();
       }
-      await tx`update assistant_proposals set state='done',payload=null where id=${id}`;
+      if (session.startsWith("ext:")) {
+        await tx`update assistant_proposals set state='done',payload=null,result_id=${resultId} where id=${id}`;
+      } else {
+        await tx`update assistant_proposals set state='done',payload=null where id=${id}`;
+      }
       return { state: "done", message: "저장했습니다." };
     });
   } catch (error) {

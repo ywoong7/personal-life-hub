@@ -102,7 +102,7 @@ export function peopleCsvBackup(text:string):ScopedBackupData {
 export function restaurantCsvBackup(text:string):ScopedBackupData {
   return validateBackup({format:"lifehub-backup",version:2,scope:"restaurants",exportedAt:new Date().toISOString(),restaurants:parseRestaurantCsv(text)}) as ScopedBackupData;
 }
-const restaurantKey = (r: Restaurant) => JSON.stringify([r.name,r.area,r.subLocation].map(s => s.trim().normalize("NFC").toLocaleLowerCase("ko")));
+export const restaurantKey = (r: Restaurant) => JSON.stringify([r.name,r.area,r.subLocation].map(s => s.trim().normalize("NFC").toLocaleLowerCase("ko")));
 export function mergeRestaurants(current: Restaurant[], incoming: Restaurant[]) {
   const ids = new Set(current.map(v => v.id));
   const keys = new Set(current.map(restaurantKey));

@@ -16,7 +16,11 @@ type EventMessage = {
 const endpoint =
   "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained";
 
-export function useLiveAssistant() {
+export const echoTailMs = 350;
+
+export function useLiveAssistant(handsFree: boolean) {
+  const [speaking, setSpeaking] = useState(false);
+  const interrupt = useRef<(() => void) | null>(null);
   const [status, setStatus] = useState("");
   const [transcript, setTranscript] = useState("");
   const [error, setError] = useState("");
@@ -24,6 +28,8 @@ export function useLiveAssistant() {
   function stop() {
     cleanup.current?.();
     cleanup.current = null;
+    interrupt.current = null;
+    setSpeaking(false);
     setStatus("");
   }
   useEffect(() => () => cleanup.current?.(), []);
@@ -40,18 +46,51 @@ export function useLiveAssistant() {
     let socket: WebSocket | undefined;
     let worklet: AudioWorkletNode | undefined;
     let playbackTime = 0;
+    let mutedUntil = 0;
+    let resumeTimer: ReturnType<typeof setTimeout> | undefined;
+    let discarding = false;
+    let generating = false;
     let newAnswer = true;
     const playing = new Set<AudioBufferSourceNode>();
     const cancelled = new Set<string>();
     const timer = setTimeout(() => fail("5분간의 실시간 음성 시험이 끝났습니다."), 300000);
+    function muteUntil(end: number) {
+      if (!audio || !worklet || handsFree) return;
+      mutedUntil = end + (audio.outputLatency || 0) + echoTailMs / 1000;
+      worklet.port.postMessage({ mutedUntil });
+    }
+    function resumeListening() {
+      clearTimeout(resumeTimer);
+      if (!audio || signal.aborted) return;
+      const wait = Math.max(0, (mutedUntil - audio.currentTime) * 1000);
+      resumeTimer = setTimeout(() => {
+        if (signal.aborted || playing.size) return;
+        setSpeaking(false);
+        setStatus("듣고 있어요.");
+      }, wait);
+    }
     function clearPlayback() {
-      for (const source of playing) source.stop();
+      for (const source of playing) {
+        source.onended = null;
+        source.stop();
+      }
       playing.clear();
       playbackTime = 0;
+      if (audio && !signal.aborted) {
+        muteUntil(audio.currentTime);
+        resumeListening();
+      }
     }
+    interrupt.current = () => {
+      discarding = generating;
+      clearPlayback();
+      setSpeaking(false);
+      setStatus("듣기 준비 중…");
+    };
     cleanup.current = () => {
       controller.abort();
       clearTimeout(timer);
+      clearTimeout(resumeTimer);
       clearPlayback();
       if (worklet) {
         worklet.port.onmessage = null;
@@ -78,7 +117,7 @@ export function useLiveAssistant() {
       return data;
     }
     function play(encoded: string) {
-      if (!audio || signal.aborted) return;
+      if (!audio || signal.aborted || discarding) return;
       const bytes = Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0));
       const samples = new Int16Array(bytes.buffer);
       const buffer = audio.createBuffer(1, samples.length, 24000);
@@ -88,19 +127,25 @@ export function useLiveAssistant() {
       source.buffer = buffer;
       source.connect(audio.destination);
       playing.add(source);
+      clearTimeout(resumeTimer);
+      setSpeaking(true);
+      setStatus(handsFree ? "답변 중 · 바로 끼어들 수 있어요." : "답변 중 · 마이크 입력을 잠시 멈췄어요.");
       source.onended = () => {
         playing.delete(source);
-        if (!playing.size && !signal.aborted) setStatus("듣고 있어요.");
+        if (!playing.size) resumeListening();
       };
-      source.start(Math.max(playbackTime, audio.currentTime));
-      playbackTime = Math.max(playbackTime, audio.currentTime) + buffer.duration;
+      const start = Math.max(playbackTime, audio.currentTime);
+      playbackTime = start + buffer.duration;
+      muteUntil(playbackTime);
+      source.start(start);
     }
     async function handle(message: EventMessage) {
       if (signal.aborted) return;
       if (message.setupComplete) {
-        setStatus("듣고 있어요. 답변하는 중에도 말씀하세요.");
+        setStatus("듣고 있어요.");
         worklet!.port.onmessage = ({ data }: MessageEvent<ArrayBuffer>) => {
-          if (socket?.readyState !== WebSocket.OPEN || signal.aborted) return;
+          if (socket?.readyState !== WebSocket.OPEN || signal.aborted || !audio) return;
+          if (!handsFree && (playing.size || audio.currentTime < mutedUntil)) return;
           const base64 = btoa(String.fromCharCode(...new Uint8Array(data)));
           socket.send(
             JSON.stringify({
@@ -111,10 +156,15 @@ export function useLiveAssistant() {
       }
       const content = message.serverContent;
       if (content?.interrupted) clearPlayback();
-      if (content?.interrupted || content?.turnComplete) newAnswer = true;
-      if (content?.inputTranscription?.text) setStatus("듣고 있어요.");
-      if (content?.outputTranscription?.text) {
-        setStatus("답변 중 · 바로 끼어들 수 있어요.");
+      if (content?.interrupted || content?.turnComplete) {
+        newAnswer = true;
+        generating = false;
+        discarding = false;
+      } else if (content?.modelTurn || content?.outputTranscription) {
+        generating = true;
+      }
+      if (content?.inputTranscription?.text && !playing.size) setStatus("듣고 있어요.");
+      if (content?.outputTranscription?.text && !discarding) {
         const prefix = newAnswer ? "\n" : "";
         newAnswer = false;
         setTranscript((prev) =>
@@ -124,7 +174,7 @@ export function useLiveAssistant() {
       for (const part of content?.modelTurn?.parts ?? []) {
         if (part.inlineData?.mimeType.startsWith("audio/pcm")) play(part.inlineData.data);
       }
-      if (content?.turnComplete && !playing.size) setStatus("듣고 있어요.");
+      if (content?.turnComplete && !playing.size) resumeListening();
       for (const id of message.toolCallCancellation?.ids ?? []) cancelled.add(id);
       if (message.toolCall) {
         setStatus("기록을 조회하고 있어요.");
@@ -182,5 +232,5 @@ export function useLiveAssistant() {
       );
     }
   }
-  return { status, transcript, error, start, stop };
+  return { status, transcript, error, start, stop, speaking, interrupt: () => interrupt.current?.() };
 }

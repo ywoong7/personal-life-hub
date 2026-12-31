@@ -2,6 +2,7 @@
 
 | 기능 | 먼저 볼 파일 |
 | --- | --- |
+| 외부 AI API | src/app/api/ext, src/app/approve, src/app/api/assistant/external, docs/openapi-lifehub.yaml |
 | AI 비서 | src/components/assistant.tsx, src/app/api/assistant, src/app/api/schedule/service.ts |
 | 실시간 음성 조회 | src/components/live-assistant.ts, src/app/api/assistant/live/route.ts, public/assistant-mic.js |
 | 노트/할 일 | src/app/notes, src/app/api/notes/route.ts, src/lib/notes.ts |

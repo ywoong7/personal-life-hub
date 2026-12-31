@@ -24,7 +24,7 @@ export async function prepare() {
   await ready;
 }
 
-export async function loadSchedules(month: string, readOnly = false, to?: string) {
+export async function loadSchedules(month: string, readOnly = false, to?: string, targetId?: string) {
   await prepare();
   const [connection] = await db()`select refresh_token from calendar_connection`;
   let events: Schedule[] = [];
@@ -38,6 +38,13 @@ export async function loadSchedules(month: string, readOnly = false, to?: string
     if (!connection) break;
     try {
       events = await syncGoogle(connection.refresh_token, month, events, readOnly, to);
+      if (targetId?.startsWith("google:") && !events.some((e) => e.id === targetId)) {
+        try {
+          events.push(await readGoogle(connection.refresh_token, targetId));
+        } catch (error) {
+          if (!(error instanceof CalendarConflict)) throw error;
+        }
+      }
       break;
     } catch (cause) {
       authorizationRequired = cause instanceof CalendarAuthorizationRequired;
@@ -150,4 +157,5 @@ export async function saveSchedule(
   } else {
     await sql`insert into schedules(id,restaurant_id,data) values(${target},${restaurantId},${data}::text::jsonb)`;
   }
+  return target;
 }
