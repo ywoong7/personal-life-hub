@@ -31,6 +31,18 @@ const rating = z.number().int().min(1).max(5);
 const area = z.string().trim().min(1).max(180);
 const subLocation = z.string().trim().max(180);
 const memo = z.string().max(1000);
+const greeting = {
+  year: z.number().int().min(1900).max(9999),
+  season: z.enum(["신정", "설날", "추석"]),
+};
+const noteKind = z.enum(["memo", "todo", "link"]);
+const body = z.string().min(1).max(10000);
+const noteFields = {
+  title: text.max(120).nullable().optional(),
+  tags: z.array(text.max(50)).max(30).optional(),
+  dueDate: date.nullable().optional(),
+  done: z.boolean().optional(),
+};
 const schedule = {
   title: text,
   start: time,
@@ -183,9 +195,24 @@ export function createServer(scopes: Set<string>) {
       event_type: z.enum(["조의금", "축의금", "선물", "새해인사", "명절인사"]).optional(),
     }),
   );
+  tool(
+    "listGreetings",
+    "새해·명절 인사 조회",
+    "연도와 절기별 올해 대상과 인사를 주고받은 사람을 조회한다. isTarget은 올해 대상, replyNeeded는 대상 밖을 포함한 답장 필요 여부다. sent와 received는 날짜다. 전체 명단은 limit=50으로 조회하고 total을 확인해 다음 페이지도 읽는다.",
+    "greetings",
+    z.strictObject({ ...page, ...greeting }),
+  );
+  tool(
+    "listNotes",
+    "노트·할 일 조회",
+    "kind가 todo이면 할 일만 조회한다. 제목이 없는 노트는 title이 null이다. 본문은 목록에서 제외한다.",
+    "notes",
+    z.strictObject({ ...page, kind: noteKind.optional() }),
+  );
   const details = [
     ["getPerson", "사람", "people", "phoneNumbers,notes"],
     ["getRestaurant", "식당", "restaurants", "phone,review"],
+    ["getNote", "노트", "notes", "body"],
     ["getSchedule", "일정", "schedules", "memo"],
     ["getEvent", "경조사", "events", "amount,memo"],
   ];
@@ -235,6 +262,52 @@ export function createServer(scopes: Set<string>) {
       rating: rating.optional(),
     }),
     "POST",
+    "lifehub.propose",
+  );
+  tool(
+    "proposeGreetings",
+    "새해·명절 인사 기록 제안",
+    "같은 연도·절기·날짜·방향의 사람 ID를 1~50개 묶는다. given은 보냄 또는 답장 완료, received는 받음이다. 사용자가 웹에서 선택한 사람만 반영한다. getProposal의 results를 사람별로 확인한다." +
+      proposal,
+    "greetings",
+    z.strictObject({
+      requestId,
+      ...greeting,
+      date,
+      direction,
+      personIds: z
+        .array(id)
+        .min(1)
+        .max(50)
+        .refine((ids) => new Set(ids).size === ids.length),
+    }),
+    "POST",
+    "lifehub.propose",
+  );
+  tool(
+    "proposeNote",
+    "노트·할 일 등록 제안",
+    "본문 body는 필수다. 할 일은 kind=todo이며 마감일과 완료 여부를 지정할 수 있다. link는 본문에 URL이 필요하다." +
+      proposal,
+    "notes",
+    z.strictObject({ requestId, kind: noteKind, body, ...noteFields }),
+    "POST",
+    "lifehub.propose",
+  );
+  tool(
+    "proposeNoteUpdate",
+    "노트·할 일 수정 제안",
+    "최신 version과 변경할 항목만 전달한다. 할 일 완료는 done=true이다. tags는 전체 교체한다. 본문 변경 전 사용자에게 확인한다." +
+      proposal,
+    "notes",
+    z.strictObject({
+      id,
+      requestId,
+      version: z.number().int().min(1).max(2147483647),
+      body: body.optional(),
+      ...noteFields,
+    }),
+    "PATCH",
     "lifehub.propose",
   );
   tool(

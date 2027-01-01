@@ -57,5 +57,6 @@ export function status(req: Request, row: Record<string, unknown>) {
     status: row.state,
     expiresAt: row.expires_at,
     recordId: row.result_id,
+    ...(row.greeting_results ? { results: row.greeting_results } : {}),
   };
 }

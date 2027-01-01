@@ -7,6 +7,8 @@ import { saveSchedule } from "../schedule/service";
 import { saveEntry } from "../person-events/service";
 import { findPhoneMatches } from "@/lib/contacts";
 import { mergeRestaurants } from "@/lib/data/backup";
+import { saveNote } from "../ext/notes";
+import { applyGreeting } from "../ext/greetings";
 import type { Proposal } from "./tools";
 
 export async function propose(session: string, proposal: Proposal) {
@@ -19,11 +21,22 @@ export async function propose(session: string, proposal: Proposal) {
   return { card: { id, label, before, after, expires: row.expires_at } };
 }
 
-export async function approve(session: string, id: string, action: "execute" | "cancel") {
+export async function approve(
+  session: string,
+  id: string,
+  action: "execute" | "cancel",
+  selected?: string[],
+) {
   const sql = db();
   const [row] =
-    await sql`select state,expires_at<=now() as expired from assistant_proposals where id=${id} and session_hash=${session}`;
+    await sql`select state,greeting_results,payload->>'kind' as kind,expires_at<=now() as expired from assistant_proposals where id=${id} and session_hash=${session}`;
   if (!row) return { state: "invalid", message: "이 세션의 제안을 찾을 수 없습니다." };
+  if (row.greeting_results)
+    return {
+      state: row.state,
+      results: row.greeting_results,
+      message: "인사 처리 결과를 확인해 주세요.",
+    };
   if (row.state === "done") return { state: "done", message: "이미 저장되었습니다." };
   if (row.state === "cancelled") return { state: "cancelled", message: "취소된 제안입니다." };
   if (row.expired) {
@@ -31,7 +44,10 @@ export async function approve(session: string, id: string, action: "execute" | "
     return { state: "expired", message: "확인 시간이 지났습니다. 다시 요청해 주세요." };
   }
   if (row.state === "conflict")
-    return { state: "conflict", message: "기록이 바뀌었습니다. 다시 조회하고 새 제안을 확인해 주세요." };
+    return {
+      state: "conflict",
+      message: "기록이 바뀌었습니다. 다시 조회하고 새 제안을 확인해 주세요.",
+    };
   if (action === "cancel") {
     const result = await sql`update assistant_proposals set state='cancelled',payload=null
    where id=${id} and session_hash=${session} and state='pending' and expires_at>now()`;
@@ -39,6 +55,35 @@ export async function approve(session: string, id: string, action: "execute" | "
       ? { state: "cancelled", message: "취소했습니다." }
       : { state: "retry", message: "처리 상태를 확인해 주세요." };
   }
+  if (row.kind === "greeting") {
+    return sql.begin(async (tx) => {
+      const [locked] = await tx`select state,payload,greeting_results,expires_at<=now() as expired
+        from assistant_proposals where id=${id} and session_hash=${session} for update`;
+      if (locked.greeting_results)
+        return {
+          state: locked.state,
+          results: locked.greeting_results,
+          message: "인사 처리 결과를 확인해 주세요.",
+        };
+      if (locked.state !== "pending")
+        return { state: locked.state, message: "제안 상태를 확인해 주세요." };
+      if (locked.expired) return { state: "expired", message: "확인 시간이 지났습니다." };
+      const proposal = locked.payload as Proposal;
+      if (
+        proposal.kind !== "greeting" ||
+        !selected?.length ||
+        selected.some((id) => !proposal.item.recipients.some((p) => p.personId === id))
+      )
+        return { state: "invalid", message: "승인할 대상을 확인해 주세요." };
+      const results = await applyGreeting(tx, proposal.item, selected);
+      const state = results.some((r) => r.status === "applied" || r.status === "already_applied")
+        ? "done"
+        : "conflict";
+      await tx`update assistant_proposals set state=${state},payload=null,greeting_results=${JSON.stringify(results)}::text::jsonb where id=${id}`;
+      return { state, results, message: "인사 처리 결과를 확인해 주세요." };
+    });
+  }
+  if (selected) return { state: "invalid", message: "승인할 대상을 확인해 주세요." };
   // Commit the first attempt before contacting Google. A retry must reconcile the remote event.
   const [claimed] = await sql`update assistant_proposals set state='executing'
   where id=${id} and session_hash=${session} and state in ('pending','retry','executing') and expires_at>now()
@@ -60,6 +105,12 @@ export async function approve(session: string, id: string, action: "execute" | "
         return { state: "conflict", message: "기록이 변경되었습니다. 다시 조회해 주세요." };
       if (lock.expired || lock.state !== "executing")
         return { state: "expired", message: "제안을 다시 확인해 주세요." };
+      if (proposal.kind === "greeting") throw new CalendarConflict();
+      if (proposal.kind === "note") {
+        if (!(await saveNote(tx, proposal.item))) throw new CalendarConflict();
+        await tx`update assistant_proposals set state='done',payload=null,result_id=${proposal.item.id} where id=${id}`;
+        return { state: "done", message: "저장했습니다." };
+      }
       const hub = await readHub(tx);
       if (hub.revision !== proposal.revision) throw new CalendarConflict();
       let resultId: string;
@@ -75,7 +126,8 @@ export async function approve(session: string, id: string, action: "execute" | "
           // Serialize competing approvals for the same title and time.
           const slot = JSON.stringify([item.title, item.start, item.end]);
           await tx`select pg_advisory_xact_lock(hashtextextended(${slot},0))`;
-          const rows = await tx`select data,version,restaurant_id from schedules where id<>${item.id}`;
+          const rows =
+            await tx`select data,version,restaurant_id from schedules where id<>${item.id}`;
           if (
             rows.some((r) => {
               const saved = storedSchedule({
@@ -117,7 +169,10 @@ export async function approve(session: string, id: string, action: "execute" | "
           hub.people.unshift(proposal.item);
           hub.personTags = collectPersonTags(hub.people, hub.personTags);
         } else {
-          if (session.startsWith("ext:") && mergeRestaurants(hub.restaurants, [proposal.item]).skipped)
+          if (
+            session.startsWith("ext:") &&
+            mergeRestaurants(hub.restaurants, [proposal.item]).skipped
+          )
             throw new CalendarConflict();
           hub.restaurants.unshift(proposal.item);
           hub.cuisines = uniqueStrings([

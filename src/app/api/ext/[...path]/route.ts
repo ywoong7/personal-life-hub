@@ -24,7 +24,7 @@ async function handle(req: Request, context: Context) {
     const [resource, id] = path;
     if (
       path.length > 2 ||
-      !["people", "restaurants", "schedules", "events", "proposals"].includes(resource)
+      !["people", "restaurants", "schedules", "events", "greetings", "notes", "proposals"].includes(resource)
     )
       missing();
     const params = new URL(req.url).searchParams;
@@ -33,7 +33,7 @@ async function handle(req: Request, context: Context) {
         if (!proposalId(id)) missing();
         if (params.size) invalid();
         const [row] =
-          await db()`select id,expires_at,result_id,case when expires_at<=now() and state in ('pending','retry') then 'expired' else state end as state
+          await db()`select id,expires_at,result_id,greeting_results,case when expires_at<=now() and state in ('pending','retry') then 'expired' else state end as state
           from assistant_proposals where id=${id} and session_hash=${client.scope} and request_id is not null`;
         if (!row) missing();
         return response(status(req, row));
@@ -42,7 +42,7 @@ async function handle(req: Request, context: Context) {
     }
     if (
       (req.method === "POST" && !id && resource !== "proposals") ||
-      (req.method === "PATCH" && resource === "schedules" && id)
+      (req.method === "PATCH" && ["schedules", "notes"].includes(resource) && id)
     ) {
       if (params.size) invalid();
       const result = await proposeExternal(req, client.scope, resource, id);

@@ -14,6 +14,9 @@ import {
   text,
 } from "./common";
 
+import { proposeNote } from "./notes";
+import { proposeGreeting } from "./greetings";
+
 type Input = Record<string, unknown>;
 function strings(value: unknown, max: number) {
   if (!Array.isArray(value) || value.length > 20) invalid("목록은 최대 20개까지 입력해 주세요.");
@@ -75,6 +78,8 @@ async function event(input: Input): Promise<Proposal> {
 }
 
 async function prepare(resource: string, id: string | undefined, input: Input): Promise<Proposal> {
+  if (resource === "notes") return proposeNote(input, id);
+  if (resource === "greetings") return proposeGreeting(input);
   if (resource === "events") return event(input);
   const args: Input = { ...input };
   let tool: string;
@@ -161,7 +166,7 @@ export async function proposeExternal(req: Request, scope: string, resource: str
   const sql = db();
   const find = async () => {
     const [row] =
-      await sql`select id,expires_at,result_id,request_hash,case when expires_at<=now() and state in ('pending','retry') then 'expired' else state end as state
+      await sql`select id,expires_at,result_id,greeting_results,request_hash,case when expires_at<=now() and state in ('pending','retry') then 'expired' else state end as state
       from assistant_proposals where session_hash=${scope} and request_id=${requestId}`;
     if (row && row.request_hash !== hash)
       throw new ApiError(409, "request_id_conflict", "다른 요청에는 새 requestId를 사용해 주세요.");

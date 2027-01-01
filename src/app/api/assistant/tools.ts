@@ -142,6 +142,8 @@ export type EventInput = {
   subject: "개인";
 };
 type Change =
+  | { kind: "note"; item: import("@/lib/notes").Note }
+  | { kind: "greeting"; item: import("../ext/greetings").Greeting }
   | { kind: "event"; item: EventInput }
   | { kind: "person"; item: Person }
   | { kind: "restaurant"; item: Restaurant }

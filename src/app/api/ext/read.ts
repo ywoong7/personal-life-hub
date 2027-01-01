@@ -6,6 +6,9 @@ import { proposalId } from "@/lib/external-auth";
 import { loadSchedules } from "../schedule/service";
 import { ApiError, allowed, date, directions, eventTypes, invalid, missing, text } from "./common";
 
+import { readNotes } from "./notes";
+import { listGreetings } from "./greetings";
+
 const includes = (value: string, q?: string) =>
   !q || value.normalize("NFC").toLowerCase().includes(q.normalize("NFC").toLowerCase());
 
@@ -68,6 +71,16 @@ export async function read(
   }
   if (id) text(id);
   const paging = ["limit", "offset"];
+  if (resource === "notes") {
+    const selected = id ? fields(q, ["body"], detail) : [];
+    if (!id) allowed(q, [...paging, "kind"]);
+    const notes = await readNotes(id, q.kind, selected.includes("body"));
+    return id ? (notes[0] ?? missing()) : page(notes, q);
+  }
+  if (resource === "greetings") {
+    if (id) missing();
+    return page(await listGreetings(q), q);
+  }
   if (resource === "people") {
     const { people } = await readHub();
     const describe = (p: (typeof people)[number]) => ({
