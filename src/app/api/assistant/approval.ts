@@ -155,7 +155,25 @@ export async function approve(
         resultId = (await saveEntry(tx, proposal.item, true))!;
       } else {
         resultId = proposal.item.id;
-        if (proposal.kind === "person") {
+        if (proposal.kind === "personUpdate") {
+          const index = hub.people.findIndex((p) => p.id === resultId);
+          if (index < 0) throw new CalendarConflict();
+          const person = hub.people[index];
+          const { note, phoneNumbers, tags, ...changes } = proposal.item;
+          hub.people[index] = {
+            ...person,
+            ...changes,
+            updatedAt: new Date().toISOString(),
+            phoneNumbers: [...person.phoneNumbers, ...(phoneNumbers ?? [])],
+            tags: [...person.tags, ...(tags ?? [])],
+            notes: note ? [...person.notes, note] : person.notes,
+          };
+          hub.personTags = collectPersonTags(hub.people, hub.personTags);
+        } else if (proposal.kind === "restaurantUpdate") {
+          const index = hub.restaurants.findIndex((r) => r.id === resultId);
+          if (index < 0) throw new CalendarConflict();
+          hub.restaurants[index] = proposal.item;
+        } else if (proposal.kind === "person") {
           if (
             session.startsWith("ext:") &&
             (findPhoneMatches(proposal.item.phoneNumbers, hub.people).length ||

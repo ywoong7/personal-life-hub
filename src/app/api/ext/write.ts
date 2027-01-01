@@ -14,6 +14,7 @@ import {
   text,
 } from "./common";
 
+import { updatePerson, updateRestaurant } from "./updates";
 import { proposeNote } from "./notes";
 import { proposeGreeting } from "./greetings";
 
@@ -79,6 +80,9 @@ async function event(input: Input): Promise<Proposal> {
 
 async function prepare(resource: string, id: string | undefined, input: Input): Promise<Proposal> {
   if (resource === "notes") return proposeNote(input, id);
+  if (id && (resource === "people" || resource === "personNote"))
+    return updatePerson(id, input, resource === "personNote");
+  if (id && resource === "restaurants") return updateRestaurant(id, input);
   if (resource === "greetings") return proposeGreeting(input);
   if (resource === "events") return event(input);
   const args: Input = { ...input };

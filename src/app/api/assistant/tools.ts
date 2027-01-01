@@ -143,6 +143,8 @@ export type EventInput = {
 };
 type Change =
   | { kind: "note"; item: import("@/lib/notes").Note }
+  | { kind: "personUpdate"; item: import("../ext/updates").PersonUpdate }
+  | { kind: "restaurantUpdate"; item: Restaurant }
   | { kind: "greeting"; item: import("../ext/greetings").Greeting }
   | { kind: "event"; item: EventInput }
   | { kind: "person"; item: Person }

@@ -18,17 +18,33 @@ function response(body: object, code = 200) {
 async function handle(req: Request, context: Context) {
   const client = externalClient(req);
   if (!client)
-    return response({ error: { code: "unauthorized", message: "Bearer 인증을 확인해 주세요." } }, 401);
+    return response(
+      { error: { code: "unauthorized", message: "Bearer 인증을 확인해 주세요." } },
+      401,
+    );
   try {
     const { path } = await context.params;
-    const [resource, id] = path;
+    const [root, id, subresource] = path;
+    const personNote = root === "people" && !!id && subresource === "notes" && path.length === 3;
+    const resource = personNote ? "personNote" : root;
     if (
-      path.length > 2 ||
-      !["people", "restaurants", "schedules", "events", "greetings", "notes", "proposals"].includes(resource)
+      (path.length > 2 && !personNote) ||
+      (!personNote &&
+        ![
+          "people",
+          "restaurants",
+          "schedules",
+          "events",
+          "greetings",
+          "notes",
+          "proposals",
+        ].includes(resource))
     )
       missing();
+    if (id && (id.length > 200 || !id.trim())) invalid();
     const params = new URL(req.url).searchParams;
     if (req.method === "GET") {
+      if (personNote) missing();
       if (resource === "proposals") {
         if (!proposalId(id)) missing();
         if (params.size) invalid();
@@ -42,7 +58,10 @@ async function handle(req: Request, context: Context) {
     }
     if (
       (req.method === "POST" && !id && resource !== "proposals") ||
-      (req.method === "PATCH" && ["schedules", "notes"].includes(resource) && id)
+      (req.method === "POST" && personNote) ||
+      (req.method === "PATCH" &&
+        ["schedules", "people", "restaurants", "notes"].includes(resource) &&
+        id)
     ) {
       if (params.size) invalid();
       const result = await proposeExternal(req, client.scope, resource, id);

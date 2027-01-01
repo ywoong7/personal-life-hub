@@ -43,6 +43,19 @@ const noteFields = {
   dueDate: date.nullable().optional(),
   done: z.boolean().optional(),
 };
+const restaurantFields = {
+  phone: text.max(40).optional(),
+  address: z.string().trim().min(1).max(300).optional(),
+  mapUrl: z
+    .string()
+    .trim()
+    .max(2000)
+    .regex(/^https?:[/][/]/i)
+    .optional(),
+  review: memo.trim().min(1).optional(),
+  room: room.optional(),
+  rating: rating.optional(),
+};
 const schedule = {
   title: text,
   start: time,
@@ -72,7 +85,11 @@ async function call(resource: string, method: Method, values: Input) {
   const key = process.env.EXTERNAL_API_KEY_CHATGPT?.trim();
   if (!config || !key) return output({ error: "Lifehub 연결 설정을 확인해 주세요." }, true);
   const { id, ...fields } = values;
-  const path = "/api/ext/" + resource + (id ? "/" + encodeURIComponent(String(id)) : "");
+  const encodedId = id ? encodeURIComponent(String(id)) : "";
+  const path =
+    resource === "people/{id}/notes"
+      ? "/api/ext/people/" + encodedId + "/notes"
+      : "/api/ext/" + resource + (id ? "/" + encodedId : "");
   const url = new URL(path, config.origin);
   if (method === "GET") {
     for (const [k, v] of Object.entries(fields)) if (v !== undefined) url.searchParams.set(k, String(v));
@@ -307,6 +324,41 @@ export function createServer(scopes: Set<string>) {
       body: body.optional(),
       ...noteFields,
     }),
+    "PATCH",
+    "lifehub.propose",
+  );
+  tool(
+    "proposePersonUpdate",
+    "사람 정보 수정 제안",
+    "소속과 직함을 수정한다. 전화번호와 태그는 기존 값에 추가만 한다." + proposal,
+    "people",
+    z.strictObject({
+      id,
+      requestId,
+      company: text.optional(),
+      jobTitle: text.optional(),
+      phoneNumbers: z.array(text.max(40)).min(1).max(20).optional(),
+      tags: z.array(text.max(80)).min(1).max(20).optional(),
+    }),
+    "PATCH",
+    "lifehub.propose",
+  );
+  tool(
+    "proposePersonNote",
+    "사람 메모 추가 제안",
+    "기존 사람 ID에 날짜와 본문을 추가한다. 기존 메모는 유지한다." + proposal,
+    "people/{id}/notes",
+    z.strictObject({ id, requestId, date, text: memo.trim().min(1) }),
+    "POST",
+    "lifehub.propose",
+  );
+  tool(
+    "proposeRestaurantUpdate",
+    "식당 정보 수정 제안",
+    "전화번호, 주소, 지도 링크, 후기, 룸 여부, 별점 중 변경할 항목만 전달한다. 후기 교체 전에 사용자에게 확인한다." +
+      proposal,
+    "restaurants",
+    z.strictObject({ id, requestId, ...restaurantFields }),
     "PATCH",
     "lifehub.propose",
   );
