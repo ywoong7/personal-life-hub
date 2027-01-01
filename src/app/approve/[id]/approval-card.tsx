@@ -19,6 +19,7 @@ const outcomes = {
   unselected: "미선택",
 };
 type Props = {
+  names: Record<string, string>;
   recipients?: Greeting["recipients"];
   results?: GreetingResult[];
   id: string;
@@ -38,6 +39,7 @@ export function ApprovalCard({
   state,
   expires,
   recipients,
+  names,
   results,
 }: Props) {
   const [result, setResult] = useState({ state, message: states[state], results });
@@ -107,7 +109,7 @@ export function ApprovalCard({
                   전체 선택
                 </label>
                 {recipients.map((p) => (
-                  <label key={p.personId} className="flex gap-2 py-2 break-all">
+                  <label key={p.personId} className="flex gap-2 py-2 break-words">
                     <input
                       type="checkbox"
                       checked={selected.includes(p.personId)}
@@ -119,8 +121,8 @@ export function ApprovalCard({
                         )
                       }
                     />
-                    <span>
-                      {p.name} · {p.company || "소속 없음"} · {p.personId}
+                    <span className="min-w-0">
+                      {names[p.personId] ?? p.name}
                       {p.sent && " · 보냄 " + p.sent}
                       {p.received && " · 받음 " + p.received}
                     </span>
@@ -144,9 +146,9 @@ export function ApprovalCard({
             {result.results.map((r) => (
               <li
                 key={r.personId}
-                className={r.status === "conflict" ? "text-red-700 break-all" : "break-all"}
+                className={r.status === "conflict" ? "text-red-700 break-words" : "break-words"}
               >
-                {outcomes[r.status]} · {r.name} · {r.personId}
+                {outcomes[r.status]} · {names[r.personId] ?? r.name}
               </li>
             ))}
           </ul>

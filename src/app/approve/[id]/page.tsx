@@ -2,6 +2,7 @@ import { redirect, notFound } from "next/navigation";
 import { authenticated } from "@/lib/auth";
 import { clientLabel, proposalId } from "@/lib/external-auth";
 import { db } from "@/lib/data/database";
+import { approvalDisplay } from "./display";
 import { ApprovalCard } from "./approval-card";
 
 export default async function ApprovalPage({ params }: { params: Promise<{ id: string }> }) {
@@ -13,14 +14,15 @@ export default async function ApprovalPage({ params }: { params: Promise<{ id: s
     from assistant_proposals where id=${id} and request_id is not null`;
   const client = item && clientLabel(item.session_hash);
   if (!client) notFound();
-  const { label, before, after } = item.payload ?? {};
+  const { before, after, names } = await approvalDisplay(item.payload, item.greeting_results);
   return (
     <ApprovalCard
       id={id}
       client={client}
       recipients={item.payload?.kind === "greeting" ? item.payload.item.recipients : undefined}
       results={item.greeting_results}
-      label={label}
+      label={item.payload?.label}
+      names={names}
       before={before}
       after={after}
       state={item.state}
