@@ -1,3 +1,4 @@
+import { restaurantKey } from "@/lib/data/backup";
 import { readHub } from "@/lib/data/database";
 import { findPhoneMatches, normalizePhone, uniquePhones, uniqueStrings } from "@/lib/contacts";
 import { normalizeRelationTag, UNTAGGED } from "@/lib/person-tags";
@@ -93,6 +94,33 @@ export function restaurantChanges(original: Restaurant, input: Input) {
     before.push(label + "  " + (old ?? "없음"));
     after.push(label + "  " + value);
   };
+  if (input.name !== undefined) {
+    item.name = text(input.name, 100);
+    change("식당 이름", original.name, item.name);
+  }
+  if (input.category !== undefined) {
+    item.cuisineCategory = text(input.category);
+    change("음식 대분류", original.cuisineCategory, item.cuisineCategory);
+  }
+  if (input.addCuisines !== undefined && input.replaceCuisines !== undefined)
+    invalid("세부 음식 태그는 추가와 전체 교체 중 하나만 선택해 주세요.");
+  if (
+    input.category !== undefined ||
+    input.addCuisines !== undefined ||
+    input.replaceCuisines !== undefined
+  ) {
+    const current = original.cuisines.filter((tag) => tag !== original.cuisineCategory);
+    const requested = input.replaceCuisines !== undefined ? input.replaceCuisines : input.addCuisines;
+    const clear = Array.isArray(input.replaceCuisines) && input.replaceCuisines.length === 0;
+    const tags = requested === undefined || clear ? [] : additions(requested, 80);
+    if (tags.some((tag) => /[,，]/.test(tag) || tag === item.cuisineCategory))
+      invalid("세부 음식 태그는 대분류를 제외하고 한 항목씩 지정해 주세요.");
+    const next = uniqueStrings(input.replaceCuisines === undefined ? [...current, ...tags] : tags)
+      .filter((tag) => tag !== item.cuisineCategory);
+    item.cuisines = [item.cuisineCategory, ...next];
+    if (requested !== undefined || current.includes(item.cuisineCategory))
+      change("세부 음식 태그", current.join(", ") || "없음", next.join(", ") || "없음");
+  }
   if (input.phone !== undefined) {
     item.details.phone = text(input.phone, 40);
     if (!normalizePhone(item.details.phone)) invalid();
@@ -132,14 +160,22 @@ export function restaurantChanges(original: Restaurant, input: Input) {
 }
 
 export async function updateRestaurant(id: string, input: Input) {
-  allowed(input, restaurantFields);
+  allowed(input, [...restaurantFields, "name", "category", "addCuisines", "replaceCuisines"]);
   if (!Object.keys(input).length) invalid();
-  const { restaurants, revision } = await readHub();
+  const { restaurants, categories, revision } = await readHub();
   const original = restaurants.find((r) => r.id === id) ?? missing();
+  const changes = restaurantChanges(original, input);
+  if (input.category !== undefined && !categories.includes(changes.item.cuisineCategory))
+    invalid("등록된 음식 대분류를 선택해 주세요. " + categories.join(", "));
+  if (changes.item.name !== original.name) {
+    const key = restaurantKey(changes.item);
+    const matches = restaurants.filter((r) => r.id !== id && restaurantKey(r) === key);
+    if (matches.length) duplicate(matches.map((r) => r.id));
+  }
   return {
     kind: "restaurantUpdate" as const,
     revision,
     label: "식당 수정",
-    ...restaurantChanges(original, input),
+    ...changes,
   };
 }

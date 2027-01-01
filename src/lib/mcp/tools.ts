@@ -355,10 +355,19 @@ export function createServer(scopes: Set<string>) {
   tool(
     "proposeRestaurantUpdate",
     "식당 정보 수정 제안",
-    "전화번호, 주소, 지도 링크, 후기, 룸 여부, 별점 중 변경할 항목만 전달한다. 후기 교체 전에 사용자에게 확인한다." +
+    "식당 이름, 음식 대분류, 세부 음식 태그, 전화번호, 주소, 지도 링크, 후기, 룸 여부, 별점 중 변경할 항목만 전달한다. " +
+      "대분류만 바꾸면 세부 태그가 유지된다. 태그 추가는 addCuisines를 쓰고, 사용자가 전체 교체나 삭제를 명시한 경우에만 replaceCuisines를 쓴다. 두 항목은 함께 쓰지 않는다. 후기 교체 전에 사용자에게 확인한다." +
       proposal,
     "restaurants",
-    z.strictObject({ id, requestId, ...restaurantFields }),
+    z.strictObject({
+      id,
+      requestId,
+      name: text.max(100).optional(),
+      category: text.optional(),
+      addCuisines: z.array(text.max(80)).min(1).max(20).optional(),
+      replaceCuisines: z.array(text.max(80)).max(20).optional(),
+      ...restaurantFields,
+    }),
     "PATCH",
     "lifehub.propose",
   );

@@ -19,6 +19,8 @@ Lifehub MCP는 Streamable HTTP로 14개 도구를 제공한다. ChatGPT용 REST 
 - 연결 요청에서 범위를 생략하면 기본 조회만 허용한다. 모든 작업을 쓰려면 세 범위를 함께 요청한다.
 - 코드는 5분간 한 번만 쓸 수 있다. 접근 토큰은 1시간, 갱신 토큰은 30일간 유효하다. 갱신할 때 두 토큰을 모두 교체한다. 토큰과 코드는 해시로만 저장한다. 비밀번호 변경 시 이전 연결은 무효화된다. `POST /mcp/revoke`에 `client_id`와 `token`을 폼 형식으로 보내 연결을 폐기할 수 있다.
 
+식당 수정은 `proposeRestaurantUpdate`로 제안한다. `name`은 식당 이름, `category`는 음식 대분류다. 세부 음식 태그는 `addCuisines`로 추가한다. 사용자가 전체 교체나 삭제를 명시했을 때만 `replaceCuisines`로 남길 태그를 지정한다. 빈 배열은 세부 태그를 모두 지운다.
+
 기록의 필드와 중복 처리, 승인 규칙은 [Lifehub 외부 AI 사용 설명서](lifehub-manual-for-ai.md)를 따른다.
 
 ## 향후 웹과 모바일에서 사용하기

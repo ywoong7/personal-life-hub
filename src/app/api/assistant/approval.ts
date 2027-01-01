@@ -193,6 +193,8 @@ export async function approve(
           )
             throw new CalendarConflict();
           hub.restaurants.unshift(proposal.item);
+        }
+        if (proposal.kind === "restaurant" || proposal.kind === "restaurantUpdate") {
           hub.cuisines = uniqueStrings([
             ...hub.cuisines,
             ...proposal.item.cuisines.filter((c) => c !== proposal.item.cuisineCategory),
