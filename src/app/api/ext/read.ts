@@ -130,12 +130,14 @@ export async function read(
       rating: r.rating,
     });
     if (id) {
-      const selected = fields(q, ["phone", "review"], detail);
+      const selected = fields(q, ["phone", "review", "address", "mapUrl"], detail);
       const item = restaurants.find((r) => r.id === id) ?? missing();
       return {
         ...describe(item),
         ...(selected.includes("phone") ? { phone: item.details.phone } : {}),
         ...(selected.includes("review") ? { review: item.review } : {}),
+        ...(selected.includes("address") ? { address: item.details.address } : {}),
+        ...(selected.includes("mapUrl") ? { mapUrl: item.details.mapLink } : {}),
       };
     }
     allowed(q, [...paging, "q", "area", "subLocation", "cuisine", "room", "minRating", "rating"]);

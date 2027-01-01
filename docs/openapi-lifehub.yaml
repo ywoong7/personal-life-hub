@@ -564,8 +564,9 @@ paths:
             "schema":
               {
                 "type": "string",
-                "description": "상세 권한이 필요하다. 필요한 이름만 쉼표로 연결한다.",
-                "enum": ["phone", "review", "phone,review", "review,phone"],
+                "description": "상세 권한이 필요하다. 필요한 이름을 중복 없이 쉼표로 연결한다.",
+                "pattern": "^(phone|review|address|mapUrl)(,(phone|review|address|mapUrl)){0,3}$",
+                "example": "address,mapUrl",
               },
           },
         ]
@@ -1457,6 +1458,8 @@ components:
         rating: { "type": "integer", "minimum": 1, "maximum": 5, "nullable": true }
         phone: { "type": "string", "description": "전화번호", "maxLength": 200 }
         review: { "type": "string", "description": "후기", "maxLength": 10000 }
+        address: { "type": "string", "description": "주소" }
+        mapUrl: { "type": "string", "description": "지도 링크" }
       required: ["id", "name", "area", "subLocation", "cuisineCategory", "cuisines", "room", "rating"]
     Schedule:
       type: "object"
@@ -1644,6 +1647,10 @@ components:
         cuisine: { "type": "string", "description": "음식 종류", "maxLength": 200 }
         room: { "type": "string", "enum": ["yes", "no", "unknown"] }
         rating: { "type": "integer", "minimum": 1, "maximum": 5 }
+        phone: { "type": "string", "minLength": 1, "maxLength": 40 }
+        address: { "type": "string", "minLength": 1, "maxLength": 300 }
+        mapUrl: { "type": "string", "format": "uri", "pattern": "^[Hh][Tt][Tt][Pp][Ss]?://", "maxLength": 2000 }
+        review: { "type": "string", "minLength": 1, "maxLength": 1000 }
       required: ["requestId", "name", "area"]
     CreateSchedule:
       type: "object"

@@ -42,7 +42,7 @@
 | 단건 경로 | 선택 필드 |
 | --- | --- |
 | `/people/{id}` | `fields=phoneNumbers` 또는 `fields=notes`. 메모는 날짜와 본문만 반환하며 음성 원문은 제외한다. |
-| `/restaurants/{id}` | `fields=phone` 또는 `fields=review` |
+| `/restaurants/{id}` | `fields=phone,address,mapUrl,review` 중 필요한 항목만 쉼표로 구분 |
 | `/schedules/{id}` | `fields=memo` |
 | `/events/{id}` | `fields=amount` 또는 `fields=memo` |
 
@@ -66,7 +66,9 @@
 
 ### 식당 등록과 수정
 
-`POST /api/ext/restaurants`에는 `name`, `area`, `requestId`가 필수다. `subLocation`, `category`, `cuisine`, `room`, `rating`은 선택이다. 이름은 최대 100자, 위치는 각각 최대 180자다.
+`POST /api/ext/restaurants`에는 `name`, `area`, `requestId`가 필수다. 선택 항목은 `subLocation`, `category`, `cuisine`, `room`, `rating`, `phone`, `address`, `mapUrl`, `review`다. 이름은 최대 100자, 위치는 각각 최대 180자다.
+
+전화번호는 최대 40자, 주소는 300자, 지도 링크는 2000자, 후기는 1000자다. 지도 링크는 HTTP 또는 HTTPS 주소를 사용한다. 식당 목록과 기본 단건 조회에서는 이 네 항목을 제외한다.
 
 ```json
 {"requestId":"restaurant-202701-01","name":"가온식당","area":"대전청사","subLocation":"서현관 남쪽","category":"한식","cuisine":"국수","room":"yes"}

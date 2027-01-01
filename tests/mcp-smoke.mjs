@@ -100,7 +100,7 @@ let browser, client, access, proposalId, refreshToken;
   client = await session(access);
   const tools = await client.listTools();
   console.log("tools", tools.tools.length);
-  assert.equal(tools.tools.length, 14);
+  assert.equal(tools.tools.length, 23);
   const call = async (name, args) => {
     const r = await client.callTool({ name, arguments: args });
     assert.equal(r.isError, false);
@@ -108,7 +108,44 @@ let browser, client, access, proposalId, refreshToken;
   };
   const restaurants = await call("listRestaurants", { limit: 1 });
   assert.ok(Array.isArray(restaurants.items));
-  assert.ok(!restaurants.items.some((i) => Object.hasOwn(i, "phone")));
+  const detailKeys = ["phone", "address", "mapUrl", "review"];
+  const detailEnabled = (process.env.EXTERNAL_API_DETAIL_CLIENTS ?? "")
+    .split(",")
+    .some((key) => key.trim() === "chatgpt");
+  const getRestaurant = tools.tools.find((t) => t.name === "getRestaurant");
+  assert.equal(!!getRestaurant.inputSchema.properties.fields, detailEnabled);
+  for (const item of restaurants.items) {
+    assert.ok(detailKeys.every((key) => !Object.hasOwn(item, key)));
+    const basic = await call("getRestaurant", { id: item.id });
+    assert.ok(detailKeys.every((key) => !Object.hasOwn(basic, key)));
+    if (detailEnabled) {
+      const selected = await call("getRestaurant", { id: item.id, fields: "mapUrl,address" });
+      assert.deepEqual(detailKeys.filter((key) => Object.hasOwn(selected, key)), ["address", "mapUrl"]);
+      const full = await call("getRestaurant", { id: item.id, fields: detailKeys.join(",") });
+      assert.ok(detailKeys.every((key) => Object.hasOwn(full, key)));
+    }
+  }
+  const restaurant = {
+    requestId: crypto.randomUUID(),
+    name: "MCP 식당 테스트 " + crypto.randomUUID(),
+    area: "테스트 지역",
+    phone: "010-0000-0000",
+    address: "테스트 주소",
+    mapUrl: "https://example.com/map?place=test",
+    review: "테스트 후기",
+    room: "yes",
+    rating: 4,
+  };
+  const proposed = await call("proposeRestaurant", restaurant);
+  assert.equal(proposed.status, "pending");
+  await page.goto(proposed.approvalUrl);
+  for (const key of detailKeys) {
+    await page.getByText(restaurant[key], { exact: false }).waitFor({ timeout: 8000 });
+  }
+  await page.getByRole("button", { name: "취소", exact: true }).click();
+  await page.getByText("취소했습니다.").waitFor({ timeout: 8000 });
+  assert.equal((await call("getProposal", { id: proposed.proposalId })).status, "cancelled");
+  console.log("Restaurant detail fields and registration preview OK");
   const schedules = await call("listSchedules", { from: "2099-12-01", to: "2099-12-07" });
   assert.equal(schedules.total, 0);
   const result = await call("proposeSchedule", {
@@ -159,9 +196,10 @@ let browser, client, access, proposalId, refreshToken;
   await client.close();
   client = await session(read.access_token);
   const limitedTools = await client.listTools();
-  assert.equal(limitedTools.tools.length, 8);
+  assert.equal(limitedTools.tools.length, 11);
   assert.ok(limitedTools.tools.every((t) => t.annotations?.readOnlyHint));
   assert.ok(!limitedTools.tools.find((t) => t.name === "getPerson").inputSchema.properties.fields);
+  assert.ok(!limitedTools.tools.find((t) => t.name === "getRestaurant").inputSchema.properties.fields);
   assert.equal((await form("/mcp/revoke", { client_id, token: refreshToken })).status, 200);
   console.log("read-only tools, detail restriction, consent denial OK");
 })()

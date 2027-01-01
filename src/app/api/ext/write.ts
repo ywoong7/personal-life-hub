@@ -14,7 +14,7 @@ import {
   text,
 } from "./common";
 
-import { updatePerson, updateRestaurant } from "./updates";
+import { restaurantChanges, restaurantDetails, restaurantFields, updatePerson, updateRestaurant } from "./updates";
 import { proposeNote } from "./notes";
 import { proposeGreeting } from "./greetings";
 
@@ -96,7 +96,8 @@ async function prepare(resource: string, id: string | undefined, input: Input): 
     }
     if (input.tags !== undefined) args.tags = strings(input.tags, 80);
   } else if (resource === "restaurants") {
-    allowed(input, ["name", "area", "subLocation", "category", "cuisine", "room", "rating"]);
+    allowed(input, ["name", "area", "subLocation", "category", "cuisine", ...restaurantFields]);
+    for (const key of restaurantDetails) delete args[key];
     tool = "create_restaurant";
   } else {
     const keys = ["title", "start", "end", "personIds", "restaurantId", "kind", "memo"];
@@ -144,7 +145,16 @@ async function prepare(resource: string, id: string | undefined, input: Input): 
     invalid(result.question);
   }
   if (!("proposal" in result)) invalid();
-  return result.proposal;
+  const proposal = result.proposal;
+  if (proposal.kind !== "restaurant" || !restaurantDetails.some((key) => key in input))
+    return proposal;
+  const details = Object.fromEntries(restaurantDetails.map((key) => [key, input[key]]));
+  const changes = restaurantChanges(proposal.item, details);
+  return {
+    ...proposal,
+    item: changes.item,
+    after: proposal.after + "\n" + changes.after.split("\n").slice(1).join("\n"),
+  };
 }
 
 export async function proposeExternal(req: Request, scope: string, resource: string, id?: string) {

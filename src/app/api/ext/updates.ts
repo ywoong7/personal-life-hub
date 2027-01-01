@@ -80,7 +80,8 @@ export async function updatePerson(id: string, input: Input, note: boolean) {
   };
 }
 
-export const restaurantFields = ["phone", "address", "mapUrl", "review", "room", "rating"];
+export const restaurantDetails = ["phone", "address", "mapUrl", "review"];
+export const restaurantFields = [...restaurantDetails, "room", "rating"];
 
 export function restaurantChanges(original: Restaurant, input: Input) {
   const item = {
