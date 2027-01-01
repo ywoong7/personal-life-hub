@@ -286,7 +286,7 @@ export function Assistant() {
           setOpen(true);
           input.current?.focus();
         }}
-        className="fixed right-3 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-[31] flex items-center gap-2 rounded-full bg-brand-700 px-4 py-3 text-sm font-bold text-white shadow-lg md:bottom-5 md:right-5"
+        className="fixed right-3 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-[31] flex items-center gap-2 rounded-full bg-action px-4 py-3 text-sm font-bold text-white shadow-lg md:bottom-5 md:right-5"
       >
         <MessageCircle size={18} />
         AI 비서
@@ -298,7 +298,7 @@ export function Assistant() {
           setOpen(false);
           stopConversation();
         }}
-        className="fixed inset-auto right-0 m-0 w-full max-w-none rounded-t-2xl bg-white text-ink shadow-xl md:right-5 md:w-[420px] md:rounded-2xl"
+        className="fixed inset-auto right-0 m-0 w-full max-w-none rounded-t-2xl bg-surface text-ink shadow-xl md:right-5 md:w-[420px] md:rounded-2xl"
         style={{
           height: Math.min(650, height || 650),
           maxHeight: "none",
@@ -391,7 +391,7 @@ export function Assistant() {
             </div>
           )}
           {!live.status && live.error && (
-            <p className="p-3 text-sm text-red-700" role="alert">
+            <p className="p-3 text-sm text-red-700 dark:text-red-300" role="alert">
               {live.error}
             </p>
           )}
@@ -418,7 +418,7 @@ export function Assistant() {
                 key={index}
                 className={
                   role === "user"
-                    ? "ml-auto w-fit max-w-[90%] rounded-2xl bg-brand-700 px-3 py-2 text-white"
+                    ? "ml-auto w-fit max-w-[90%] rounded-2xl bg-action px-3 py-2 text-white"
                     : "rounded-2xl bg-canvas p-3"
                 }
               >
@@ -495,7 +495,7 @@ export function Assistant() {
             ))}
             {busy && <p role="status">처리 중…</p>}
             {error && (
-              <p role="alert" className="text-red-700">
+              <p role="alert" className="text-red-700 dark:text-red-300">
                 {error}
               </p>
             )}
@@ -546,7 +546,7 @@ export function Assistant() {
               type="button"
               aria-label={dictation.listening ? "음성 입력 종료" : "음성 입력"}
               aria-pressed={dictation.listening}
-              className={dictation.listening ? "icon-button text-red-700" : "icon-button text-brand-700"}
+              className={dictation.listening ? "icon-button text-red-700 dark:text-red-300" : "icon-button text-brand-700"}
               disabled={!!live.status || busy || conversation}
               onClick={() => {
                 stopSpeech();

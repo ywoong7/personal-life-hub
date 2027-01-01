@@ -64,7 +64,7 @@ export default async function GoogleContacts({
           <p className="break-all">{source} · {row?.account_email ?? (source === "기본" ? config.email : "Google 계정 선택")}</p>
           {row && <p className="text-sm text-muted">계정 연결을 삭제해도 허브 인물과 Google 원본은 유지됩니다.</p>}
           {row ? <details>
-            <summary className="cursor-pointer text-sm font-semibold text-red-700">계정 삭제 · 연결 해제</summary>
+            <summary className="cursor-pointer text-sm font-semibold text-red-700 dark:text-red-300">계정 삭제 · 연결 해제</summary>
             <button className="secondary-button mt-3" name="action" value="disconnect">{source} 연결 해제 확인</button>
           </details> : <button className="secondary-button" name="action" value="connect">Google 계정 연결</button>}
         </form>}

@@ -14,8 +14,10 @@ function eventTitle(event:Schedule){
   return event.title.replace(/^(.+?)['’]s\s+birthday$/i,"$1 생일")
 }
 
+const birthdayText = "text-[#704D65] dark:text-[#E1C4D7]"
+
 function dayColor(weekday:number,holiday?:string,selected=false){
-  if(holiday||weekday===0)return selected?"text-red-200":"text-red-700"
+  if(holiday||weekday===0)return selected?"text-red-200":"text-red-700 dark:text-red-300"
   if(weekday===6)return selected?"text-green-200":"text-brand-700"
   return ""
 }
@@ -86,17 +88,17 @@ export function ScheduleScreen({initialDate,initialHolidays,connectionFailed}:{
         <button className="icon-button" aria-label="동기화" onClick={reload}><RefreshCw size={18}/></button>
       </div>
     </div>
-    {(failed||loadError)&&<p role="alert" className="text-red-700">일정 또는 사람 정보를 불러오지 못했습니다.</p>}
-    {data?.error&&<p role="alert" className="text-red-700">{data.authorizationRequired?"Google 캘린더 권한을 다시 승인해 주세요.":"Google 일정을 불러오지 못했습니다. 마지막 저장 기록을 표시합니다."}</p>}
+    {(failed||loadError)&&<p role="alert" className="text-red-700 dark:text-red-300">일정 또는 사람 정보를 불러오지 못했습니다.</p>}
+    {data?.error&&<p role="alert" className="text-red-700 dark:text-red-300">{data.authorizationRequired?"Google 캘린더 권한을 다시 승인해 주세요.":"Google 일정을 불러오지 못했습니다. 마지막 저장 기록을 표시합니다."}</p>}
     {data?.authorizationRequired&&<a href="/api/schedule/connect" className="secondary-button">Google 다시 연결</a>}
     {data?.error&&!data.authorizationRequired&&<button className="secondary-button" onClick={reload}>동기화 다시 시도</button>}
-    {connectionFailed&&!data?.connected&&<p className="text-red-700">Google 연결에 실패했습니다. ywoong7 계정과 권한을 확인해 주세요.</p>}
+    {connectionFailed&&!data?.connected&&<p className="text-red-700 dark:text-red-300">Google 연결에 실패했습니다. ywoong7 계정과 권한을 확인해 주세요.</p>}
     </div>
     <div className="card-panel p-2 sm:p-4">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex rounded-xl bg-canvas p-1">
           {["월간","주간"].map((label,index)=><button key={label} type="button" aria-pressed={weekly===!!index}
-            className={"rounded-lg px-4 py-2 text-sm font-semibold "+(weekly===!!index?"bg-brand-700 text-white":"text-muted")}
+            className={"rounded-lg px-4 py-2 text-sm font-semibold "+(weekly===!!index?"bg-action text-white":"text-muted")}
             onClick={()=>{setWeekly(!!index);setDetailsOpen(false)}}>{label}</button>)}
         </div>
         {expanded?<div className="flex gap-2">
@@ -115,11 +117,11 @@ export function ScheduleScreen({initialDate,initialHolidays,connectionFailed}:{
           <div><button className={"w-full text-left text-sm font-bold lg:text-center "+dayColor(index,koreanHoliday(day))} aria-pressed={day===date} onClick={()=>choose(day)}>
             {Number(day.slice(5,7))}/{Number(day.slice(8))} {weekdays[index]}{day===now.slice(0,10)?" · 오늘":""}
           </button>
-          {koreanHoliday(day)&&<p className="mt-1 text-sm text-red-700">{koreanHoliday(day)}</p>}
-          {birthdaysByDay.get(day)?.map(p=><button key={p.id} className="mt-1 block w-full truncate text-left text-sm text-pink-800" onClick={()=>choose(day)}>{p.name} 생일</button>)}
+          {koreanHoliday(day)&&<p className="mt-1 text-sm text-red-700 dark:text-red-300">{koreanHoliday(day)}</p>}
+          {birthdaysByDay.get(day)?.map(p=><button key={p.id} className={"mt-1 block w-full truncate text-left text-sm "+birthdayText} onClick={()=>choose(day)}>{p.name} 생일</button>)}
           </div>
           {hours.map(hour=><div key={hour} className="min-w-0 empty:hidden lg:empty:block">
-          {onDay(day).filter(e=>hourOf(e,day)===hour).map(e=><button key={e.id} className="mt-1 flex w-full gap-2 rounded-lg bg-white p-2 text-left text-sm lg:flex-col lg:gap-1"
+          {onDay(day).filter(e=>hourOf(e,day)===hour).map(e=><button key={e.id} className="mt-1 flex w-full gap-2 rounded-lg bg-surface p-2 text-left text-sm lg:flex-col lg:gap-1"
             onClick={()=>{setDate(day);setEditing(e)}}>
             {!e.allDay&&<span className="shrink-0 text-brand-700">{shortTime(e,day)}{e.end.slice(0,10)===day?" ~ "+e.end.slice(11):""}</span>}
             <span className={"min-w-0 truncate lg:whitespace-normal lg:break-words "+(e.cancelled?"line-through":"")}>{eventTitle(e)}</span>
@@ -138,7 +140,7 @@ export function ScheduleScreen({initialDate,initialHolidays,connectionFailed}:{
           const firstEvent=entries[0]
           const title=firstEvent?eventTitle(firstEvent):birthdaysToday[0]?.name+" 생일"
           return <button key={day} aria-pressed={date===day} aria-label={day+" 일정 "+entries.length+"개"+(birthdaysToday.length?" 생일":"")+(holiday?" "+holiday:"")} title={holiday} onClick={()=>choose(day)}
-            className={"flex min-h-[76px] min-w-0 flex-col items-center gap-1 rounded-lg px-0.5 py-2 md:min-h-24 md:px-1 "+(date===day?"bg-brand-700 text-white":"hover:bg-canvas")}>
+            className={"flex min-h-[76px] min-w-0 flex-col items-center gap-1 rounded-lg px-0.5 py-2 md:min-h-24 md:px-1 "+(date===day?"bg-action text-white":"hover:bg-canvas")}>
             <span className={dayColor((first+i)%7,holiday,date===day)+(day===now.slice(0,10)?" font-bold underline":"")}>{i+1}</span>
             {holiday&&<span className={"w-full truncate text-xs font-semibold "+dayColor((first+i)%7,holiday,date===day)}>
               <span className="md:hidden">{holiday.startsWith("대체공휴일")?"대체휴일":holiday}</span>
@@ -160,8 +162,8 @@ export function ScheduleScreen({initialDate,initialHolidays,connectionFailed}:{
       <div className={"card-panel space-y-3 p-5 "+(expanded?"max-h-[65dvh] w-full overflow-y-auto rounded-b-none pb-8":"")}>
         {expanded&&<button className="secondary-button float-right" onClick={()=>setDetailsOpen(false)}>닫기</button>}
         <h2 className="text-lg font-bold">{m}월 {Number(date.slice(-2))}일</h2>
-        {koreanHoliday(date)&&<p className="font-semibold text-red-700">{koreanHoliday(date)}</p>}
-        {birthdaysByDay.get(date)?.map(p=><div key={p.id} className="flex gap-2 rounded-xl bg-pink-50 p-3 text-pink-800"><Cake size={20}/>{p.name} 생일 · {displayBirthday(p.birthday!)}</div>)}
+        {koreanHoliday(date)&&<p className="font-semibold text-red-700 dark:text-red-300">{koreanHoliday(date)}</p>}
+        {birthdaysByDay.get(date)?.map(p=><div key={p.id} className={"flex gap-2 rounded-xl bg-[#F5F0F4] dark:bg-[#302A30] p-3 "+birthdayText}><Cake size={20}/>{p.name} 생일 · {displayBirthday(p.birthday!)}</div>)}
         {selected.map(e=>{
           const place=data?.restaurants?.find(r=>r.id===e.restaurantId)
           return <button key={e.id} onClick={()=>setEditing(e)} className="block w-full rounded-xl border border-line p-4 text-left hover:bg-canvas">

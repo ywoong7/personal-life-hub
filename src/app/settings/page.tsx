@@ -1,4 +1,5 @@
 import { authenticated } from "@/lib/auth";
+import { ThemeSettings } from "@/components/theme";
 import { redirect } from "next/navigation";
 const messages: Record<string, string> = {
   password: "현재 비밀번호를 확인해 주세요.",
@@ -16,6 +17,7 @@ export default async function Settings({
   return (
     <section className="mx-auto max-w-xl space-y-6 px-4 py-8 sm:py-12">
       <h1 className="text-3xl font-bold tracking-tight">설정</h1>
+      <ThemeSettings/>
       <form
         method="post"
         action="/api/session"
@@ -46,7 +48,7 @@ export default async function Settings({
           </label>
         ))}
         {error && Object.hasOwn(messages, error) && (
-          <p role="alert" className="text-sm text-red-700">
+          <p role="alert" className="text-sm text-red-700 dark:text-red-300">
             {messages[error]}
           </p>
         )}

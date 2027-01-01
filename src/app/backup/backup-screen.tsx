@@ -152,7 +152,7 @@ export function BackupScreen(){
       await prepare("이 브라우저의 기존 기록",legacy(readBackup()));
     })}>이 브라우저의 기존 기록 불러오기</button>}
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-5" role="group" aria-label="백업 대상">
-      {choices.map(item=>{const Icon=icons[item];return <button type="button" key={item} disabled={!snapshot||busy} aria-pressed={scope===item} onClick={()=>setScope(item)} className={`flex min-h-12 items-center justify-center gap-2 rounded-xl border px-2 text-sm font-bold ${scope===item?"border-brand-700 bg-brand-700 text-white":"border-line bg-white text-muted"}`}><Icon size={18}/>{names[item]}{item!=="all"&&<span className="text-xs">{counts[item]}</span>}</button>;})}
+      {choices.map(item=>{const Icon=icons[item];return <button type="button" key={item} disabled={!snapshot||busy} aria-pressed={scope===item} onClick={()=>setScope(item)} className={`flex min-h-12 items-center justify-center gap-2 rounded-xl border px-2 text-sm font-bold ${scope===item?"border-action bg-action text-white":"border-line bg-surface text-muted"}`}><Icon size={18}/>{names[item]}{item!=="all"&&<span className="text-xs">{counts[item]}</span>}</button>;})}
     </div>
     <div className="grid gap-4 sm:grid-cols-2">
       <section className="card-panel flex flex-col p-5 sm:p-6"><div className="flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-xl bg-brand-50 text-brand-700"><Database size={23}/></span><h2 className="text-lg font-bold">{names[scope]} 백업</h2></div>
@@ -183,7 +183,7 @@ export function BackupScreen(){
           <p className="font-semibold">{selectedNames} 복원 방식</p>
           <label className="flex items-center gap-2"><input type="radio" name="mode" checked={mode==="merge"} onChange={()=>{setMode("merge");resetChoices();}}/>기존 데이터와 병합 (권장)</label>
           <label className="flex items-center gap-2"><input type="radio" name="mode" checked={mode==="replace"} onChange={()=>{setMode("replace");resetChoices();}}/>백업으로 {selectedNames} 교체</label>
-          {mode==="replace"&&<label className="flex items-start gap-2 rounded-xl bg-red-50 p-3 text-red-800">
+          {mode==="replace"&&<label className="flex items-start gap-2 rounded-xl bg-red-50 dark:bg-red-950 p-3 text-red-800 dark:text-red-200">
             <input type="checkbox" className="mt-1" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>
             백업에 없는 {selectedNames} 기록이 삭제될 수 있음을 확인했습니다.
           </label>}
@@ -200,8 +200,8 @@ export function BackupScreen(){
       </div>
     </section>}
     {before&&<button className="secondary-button" onClick={()=>saveBefore(before)}>복원 직전 백업 다시 받기</button>}
-    {error&&<p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{error}</p>}
+    {error&&<p role="alert" className="rounded-xl border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-950 p-4 text-sm text-red-800 dark:text-red-200">{error}</p>}
     {message&&<p role="status" className="rounded-xl border border-brand-100 bg-brand-50 p-4 text-sm text-brand-800">{message}</p>}
-    <div className="flex items-start gap-3 rounded-xl border border-line bg-white p-4 text-sm leading-relaxed text-muted"><ShieldAlert size={21} className="mt-0.5 shrink-0 text-brand-700"/><p>백업 파일은 개인정보를 포함하며 암호화되지 않습니다. 안전한 폴더에 보관하고 GitHub에 올리지 마세요. 현재 기록은 Neon DB에 저장됩니다.</p></div>
+    <div className="flex items-start gap-3 rounded-xl border border-line bg-surface p-4 text-sm leading-relaxed text-muted"><ShieldAlert size={21} className="mt-0.5 shrink-0 text-brand-700"/><p>백업 파일은 개인정보를 포함하며 암호화되지 않습니다. 안전한 폴더에 보관하고 GitHub에 올리지 마세요. 현재 기록은 Neon DB에 저장됩니다.</p></div>
   </section>;
 }

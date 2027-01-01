@@ -31,12 +31,12 @@ export function MapActions({restaurant}:{restaurant:Restaurant}){
   return <div className="flex flex-wrap items-center text-sm">
     <a href={address} target="_blank" rel="noopener noreferrer" aria-label={openLabel} title={openLabel}
       className="icon-button">
-      {saved?<MapPinCheck size={22} className="text-green-800" aria-hidden/>:<span className="relative text-slate-500" aria-hidden>
-        <Map size={22}/><Search size={14} className="absolute -bottom-1 -right-1 rounded-full bg-white"/>
+      {saved?<MapPinCheck size={22} className="text-green-800 dark:text-green-200" aria-hidden/>:<span className="relative text-slate-500 dark:text-slate-300" aria-hidden>
+        <Map size={22}/><Search size={14} className="absolute -bottom-1 -right-1 rounded-full bg-surface"/>
       </span>}
     </a>
     <button type="button" className="icon-button" aria-label={copyLabel} title={copyLabel} onClick={copy}>
-      {status==="copied"?<Check size={20} className="text-green-700" aria-hidden/>:<Copy size={18} aria-hidden/>}
+      {status==="copied"?<Check size={20} className="text-green-700 dark:text-green-300" aria-hidden/>:<Copy size={18} aria-hidden/>}
     </button>
     <span role="status" className="sr-only">{status==="copied"?"링크를 복사했습니다.":""}</span>
     {status==="failed"&&<div className="w-full space-y-1">

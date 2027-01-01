@@ -98,7 +98,7 @@ export function Editor({event,people,close,saved,connected}:{event:Schedule,peop
           <p className="whitespace-pre-wrap break-words">{draft.personal[id]}</p>
         </div>)}
       {draft.removed&&<p>삭제되거나 취소된 일정입니다. 메모는 보관됩니다.</p>}
-      {error&&<p role="alert" className="text-red-700">{error}</p>}
+      {error&&<p role="alert" className="text-red-700 dark:text-red-300">{error}</p>}
       {confirmDelete?<div className="space-y-2">
         <p>{event.google?"Google Calendar와 라이프 허브에서 일정을 삭제할까요?":"라이프 허브에서 일정을 삭제할까요?"} 메모는 보관됩니다.</p>
         <div className="flex justify-end gap-2">
@@ -106,7 +106,7 @@ export function Editor({event,people,close,saved,connected}:{event:Schedule,peop
           <button type="button" disabled={busy} className="primary-button" onClick={()=>save(draft.cancelled,true)}>삭제 확인</button>
         </div>
       </div>:<div className="flex flex-wrap justify-end gap-2">
-        {!event.removed&&!event.readOnly&&(event.version>0||event.google)&&<button type="button" disabled={busy} className="secondary-button text-red-700" onClick={()=>setConfirmDelete(true)}>일정 삭제</button>}
+        {!event.removed&&!event.readOnly&&(event.version>0||event.google)&&<button type="button" disabled={busy} className="secondary-button text-red-700 dark:text-red-300" onClick={()=>setConfirmDelete(true)}>일정 삭제</button>}
         {(draft.kind||draft.restaurantId||draft.cancelled)&&!draft.removed&&<button type="button" disabled={busy} className="secondary-button" onClick={()=>save(!draft.cancelled)}>{draft.cancelled?"취소 되돌리기":"만남 취소"}</button>}
         <button disabled={busy} className="primary-button">저장</button>
       </div>}

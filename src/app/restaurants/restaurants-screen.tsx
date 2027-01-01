@@ -18,10 +18,10 @@ import {VisitTimeline, RestaurantExtra } from "./restaurant-details";
 import { displayLocation, ROOM_OPTIONS, VISIT_OPTIONS, roomLabel, visitLabel, compareRestaurants, restaurantVisits, type RestaurantSort } from "@/lib/restaurants";
 
 function VisitBadge({restaurant:r}:{restaurant:Restaurant}) {
-  return <span className={`inline-flex shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${r.status==="visited"?"bg-brand-50 text-brand-700":r.status==="planned"?"bg-amber-50 text-amber-800":"bg-slate-100 text-slate-600"}`}>{visitLabel(r.status)}</span>;
+  return <span className={`inline-flex shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${r.status==="visited"?"bg-brand-50 text-brand-700":r.status==="planned"?"bg-amber-50 dark:bg-amber-950 text-amber-800 dark:text-amber-200":"bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-200"}`}>{visitLabel(r.status)}</span>;
 }
 function RoomBadge({restaurant:r}:{restaurant:Restaurant}) {
-  return <span className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold ${r.roomAvailability==="yes"?"bg-brand-50 text-brand-700":r.roomAvailability==="no"?"bg-slate-100 text-slate-600":"bg-amber-50 text-amber-800"}`}><DoorOpen size={14}/>룸 {roomLabel(r.roomAvailability)}</span>;
+  return <span className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold ${r.roomAvailability==="yes"?"bg-brand-50 text-brand-700":r.roomAvailability==="no"?"bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-200":"bg-[#EDF1EF] text-[#46564E] dark:bg-[#2C3531] dark:text-[#C0CBC5]"}`}><DoorOpen size={14}/>룸 {roomLabel(r.roomAvailability)}</span>;
 }
 function CuisineTags({restaurant:r}:{restaurant:Restaurant}) {
   return <div className="flex flex-wrap items-center gap-1.5"><span className="tag">{r.cuisineCategory}</span>{r.cuisines.filter(c=>c!==r.cuisineCategory).map(c=><span key={c} className="rounded-md bg-canvas px-2 py-1 text-xs font-semibold text-muted">{c}</span>)}</div>;
@@ -32,7 +32,7 @@ function CardFeatures({tags,selectedTags}:{tags:string[];selectedTags:string[]})
   const remaining=ordered.length-2;
   return <>
     {(expanded?ordered:ordered.slice(0,2)).map(tag=>
-      <span key={tag} className="max-w-full break-words rounded-md bg-slate-100 px-2 py-1 text-xs text-slate-700">{tag}</span>)}
+      <span key={tag} className="max-w-full break-words rounded-md bg-slate-100 dark:bg-slate-800 px-2 py-1 text-xs text-slate-700 dark:text-slate-200">{tag}</span>)}
     {remaining>0&&<button type="button" aria-expanded={expanded}
       aria-label={expanded?"특징 태그 접기":"특징 태그 "+remaining+"개 더 보기"}
       className="min-h-9 rounded-md px-2 text-xs font-semibold text-brand-700 hover:bg-brand-50"
@@ -46,7 +46,7 @@ function RestaurantCard({ selectedTags, visits, restaurant, onEdit, onDelete }: 
   return <article id={"restaurant-"+restaurant.id} className="scroll-mt-24 card-panel flex min-w-0 flex-col p-5 transition-shadow hover:shadow-md">
     <div className="flex flex-wrap items-start justify-between gap-2">
       <div className="flex min-w-0 flex-1 basis-32 items-start gap-3">
-        <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-[#f5eadc] text-[#8a5b30]"><Icon size={22} strokeWidth={1.85}/></span>
+        <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-[#f5eadc] text-[#8a5b30] dark:bg-brand-50 dark:text-brand-700"><Icon size={22} strokeWidth={1.85}/></span>
         <div className="min-w-0"><h2 className="break-words text-lg font-bold tracking-tight">{restaurant.name}</h2><p className="mt-1.5 flex items-start gap-1 text-sm text-muted"><MapPin size={15} className="mt-0.5 shrink-0"/><span className="break-words">{displayLocation(restaurant) || "위치 미등록"}</span></p></div>
       </div>
       <div className="flex max-w-full flex-wrap items-center justify-end gap-1">
@@ -175,15 +175,15 @@ export function RestaurantsScreen() {
   return <section className="mx-auto max-w-[1440px] space-y-6 px-4 py-6 sm:px-7 sm:py-9 lg:space-y-8 lg:px-10 lg:py-11">
     <PageHeader title="식당 관리" description="좋았던 맛집과 가보고 싶은 곳을 모아보세요." action="식당 추가" onAdd={openAdd} disabled={!loaded || !!loadError}/>
     {loaded&&!loadError&&<FoodManager items={items} reload={async()=>{await reload();setSelectedTags([]);}}/>}
-    {peopleError&&<p role="alert" className="text-red-700">{peopleError}</p>}
-    {(calendar.failed||calendar.data?.error)&&<p role="alert" className="text-red-700">일정 동기화에 실패했습니다. 일정 관리에서 다시 시도해 주세요.</p>}
+    {peopleError&&<p role="alert" className="text-red-700 dark:text-red-300">{peopleError}</p>}
+    {(calendar.failed||calendar.data?.error)&&<p role="alert" className="text-red-700 dark:text-red-300">일정 동기화에 실패했습니다. 일정 관리에서 다시 시도해 주세요.</p>}
     <StatTiles stats={[{label:"전체 식당",value:items.length,icon:Utensils},{label:"가본 곳",value:items.filter(r=>r.status==="visited").length,icon:CheckCircle2},{label:"갈 곳",value:items.filter(r=>r.status==="planned").length,icon:Bookmark}]}/>
     <div className="space-y-3">
       {loaded&&!loadError&&items.some(r=>r.details.sourceRowId)&&
-        <p className="rounded-xl border border-line bg-white px-3 py-2.5 text-xs leading-relaxed text-muted">가져온 식당의 영업 상태·룸·가격은 원본 자료 기준입니다. 방문 전에 최신 정보를 확인하세요.</p>}
+        <p className="rounded-xl border border-line bg-surface px-3 py-2.5 text-xs leading-relaxed text-muted">가져온 식당의 영업 상태·룸·가격은 원본 자료 기준입니다. 방문 전에 최신 정보를 확인하세요.</p>}
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" aria-pressed={!area} className={`min-h-10 rounded-xl px-3.5 text-sm font-semibold ${!area ? "bg-brand-700 text-white" : "border border-line bg-white text-muted"}`} onClick={()=>chooseArea("")}>전체</button>
-        {QUICK_AREAS.map(value=><button key={value} type="button" aria-pressed={area===value} onClick={()=>chooseArea(value)} className={`min-h-10 rounded-xl px-3.5 text-sm font-semibold ${area===value ? "bg-brand-700 text-white" : "border border-line bg-white text-muted"}`}>{value}</button>)}
+        <button type="button" aria-pressed={!area} className={`min-h-10 rounded-xl px-3.5 text-sm font-semibold ${!area ? "bg-action text-white" : "border border-line bg-surface text-muted"}`} onClick={()=>chooseArea("")}>전체</button>
+        {QUICK_AREAS.map(value=><button key={value} type="button" aria-pressed={area===value} onClick={()=>chooseArea(value)} className={`min-h-10 rounded-xl px-3.5 text-sm font-semibold ${area===value ? "bg-action text-white" : "border border-line bg-surface text-muted"}`}>{value}</button>)}
       </div>
       <div className="flex items-center gap-2">
         <button type="button" className="secondary-button shrink-0 px-3 sm:px-4" aria-expanded={choosing}
@@ -199,7 +199,7 @@ export function RestaurantsScreen() {
           특징{selectedTags.length>0&&" "+selectedTags.length}
         </button>
       </div>
-      {showFeatures&&<div className="space-y-2 rounded-xl border border-line bg-white p-3">
+      {showFeatures&&<div className="space-y-2 rounded-xl border border-line bg-surface p-3">
         <p className="text-xs text-muted">선택한 특징을 모두 갖춘 식당만 표시합니다.</p>
         <FeatureButtons selected={selectedTags} onChange={setSelectedTags} counts={counts}/>
         {!features().some(f=>!f.hidden)&&<p className="text-sm">분류 관리에서 표시할 특징을 추가해 주세요.</p>}
@@ -217,13 +217,13 @@ export function RestaurantsScreen() {
             <div role="group" aria-label="동행인 방문 필터" className="flex flex-wrap gap-1">
               {["함께 간 곳만","함께 간 곳 제외"].map((label,index)=>
                 <button type="button" key={label} aria-pressed={exclude===Boolean(index)}
-                  className="rounded-xl border border-line bg-white px-3 py-2.5 text-sm font-semibold aria-pressed:bg-brand-700 aria-pressed:text-white"
+                  className="rounded-xl border border-line bg-surface px-3 py-2.5 text-sm font-semibold aria-pressed:bg-action aria-pressed:text-white"
                   onClick={()=>setExclude(Boolean(index))}>{label}</button>)}
             </div>
         </div>
         {exclude&&<p className="text-xs text-muted">함께 간 일정이 기록되지 않은 식당도 포함됩니다.</p>}
       </div>}
-      {choosing&&<div className="rounded-xl border border-line bg-white p-3">
+      {choosing&&<div className="rounded-xl border border-line bg-surface p-3">
           <input autoFocus className="field" type="search" aria-label="동행인 이름 검색" placeholder="이름 검색"
             value={companionSearch} onChange={e=>setCompanionSearch(e.target.value)} onKeyDown={e=>{if(e.key==="Escape")setChoosing(false)}}/>
           <div className="mt-2 max-h-48 overflow-auto">
@@ -255,7 +255,7 @@ export function RestaurantsScreen() {
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-3"><p className="text-sm font-semibold text-muted">총 <span className="text-ink tabular-nums">{visible.length}</span>곳</p>{(filtered||sort!=="created")&&<button className="min-h-10 text-sm font-semibold text-brand-700 hover:underline" onClick={reset}>초기화</button>}</div>
-        <div className="flex rounded-xl border border-line bg-white p-1" role="group" aria-label="식당 보기 방식">
+        <div className="flex rounded-xl border border-line bg-surface p-1" role="group" aria-label="식당 보기 방식">
           {([{value:"card",label:"카드형식",Icon:LayoutGrid},{value:"table",label:"표형식",Icon:List}] as const).map(({value,label,Icon})=><button key={value} type="button" aria-pressed={view===value} onClick={()=>chooseView(value)} className={`flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold ${view===value?"bg-brand-100 text-brand-700":"text-muted"}`}><Icon size={16}/>{label}</button>)}
         </div><p className="sr-only" role="status">{message}</p>
       </div>

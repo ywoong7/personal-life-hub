@@ -63,7 +63,7 @@ function FeatureManager({items,reload}:Props){
   return <fieldset disabled={busy} className="space-y-3">
     <div className="flex flex-wrap gap-2">
       {list.map(f=><button type="button" key={f.name} aria-pressed={old===f.name}
-        className="tag min-h-10 aria-pressed:bg-brand-700 aria-pressed:text-white" onClick={()=>select(f.name)}>
+        className="tag min-h-10 aria-pressed:bg-action aria-pressed:text-white" onClick={()=>select(f.name)}>
         {f.name}{f.hidden?" (숨김)":""}
       </button>)}
     </div>

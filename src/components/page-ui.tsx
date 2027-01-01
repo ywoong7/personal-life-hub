@@ -36,9 +36,9 @@ export function EmptyState({ icon: Icon, filtered, title, addLabel, onReset, onA
 export function LoadingCards() {
   return <div role="status" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
     <span className="sr-only">기록을 불러오는 중...</span>
-    {[1, 2, 3].map(i => <div key={i} className="card-panel h-60 animate-pulse bg-white"/>)}
+    {[1, 2, 3].map(i => <div key={i} className="card-panel h-60 animate-pulse bg-surface"/>)}
   </div>;
 }
 export function ErrorState({ error, onRetry }: { error: string; onRetry: () => void }) {
-  return <div role="alert" className="card-panel p-6 text-center"><p className="mb-3 text-sm text-red-700">{error}</p><button className="secondary-button" onClick={onRetry}>다시 시도</button></div>;
+  return <div role="alert" className="card-panel p-6 text-center"><p className="mb-3 text-sm text-red-700 dark:text-red-300">{error}</p><button className="secondary-button" onClick={onRetry}>다시 시도</button></div>;
 }

@@ -133,7 +133,7 @@ function PhotoPicker({ files, ids = [], change, remove }: {
           }}>×</button>
       </div>)}
     </div>}
-    {warning && <p role="alert" className="order-last w-full text-sm text-red-700">{warning}</p>}
+    {warning && <p role="alert" className="order-last w-full text-sm text-red-700 dark:text-red-300">{warning}</p>}
   </>;
 }
 
@@ -367,10 +367,10 @@ export function NotesScreen() {
       const ids = note.imageIds ?? [];
       const late = !!note.due && note.due < today && !note.done;
       return <article key={note.id} className={note.pinned
-        ? "flex min-w-0 flex-col rounded-xl border border-amber-200 bg-amber-50 px-2 py-1 shadow-sm"
+        ? "flex min-w-0 flex-col rounded-xl border border-amber-200 dark:border-[#4A5340] bg-amber-50 dark:bg-[#292E23] px-2 py-1 shadow-sm"
         : "card-panel space-y-2 p-4"}>
         <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
-          {note.kind === "todo" && <input className="h-5 w-5 accent-green-700" type="checkbox"
+          {note.kind === "todo" && <input className="h-5 w-5 accent-green-700 dark:accent-green-500" type="checkbox"
             aria-label={note.done ? "미완료로 변경" : "완료 처리"} checked={note.done} disabled={busy}
             onChange={() => save(updateTasks(note, items.map(item => ({ ...item, done: !note.done }))))}/>}
           {(!note.pinned || note.kind !== "memo") &&
@@ -378,7 +378,7 @@ export function NotesScreen() {
           {note.pinned && note.kind === "todo" && <span className="text-xs">
             {items.filter(item => item.done).length}/{items.length} 완료
           </span>}
-          {note.due && <span className={late ? "font-bold text-red-700" : ""}>{note.due} {late ? "마감 지남" : "마감"}</span>}
+          {note.due && <span className={late ? "font-bold text-red-700 dark:text-red-300" : ""}>{note.due} {late ? "마감 지남" : "마감"}</span>}
           <button className="icon-button ml-auto aria-pressed:text-brand-700" aria-pressed={note.pinned}
             aria-label={note.pinned ? "고정 해제" : "상단 고정"} disabled={busy}
             onClick={() => save({ ...note, pinned: !note.pinned })}>
@@ -443,16 +443,16 @@ export function NotesScreen() {
             onKeyDown={e => {
               if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); submit(); }
             }}/>
-          <button type="button" className="icon-button aria-pressed:text-red-700" aria-pressed={dictation.listening}
+          <button type="button" className="icon-button aria-pressed:text-red-700 dark:aria-pressed:text-red-300" aria-pressed={dictation.listening}
             disabled={busy} aria-label={dictation.listening ? "음성 입력 종료" : "음성 입력"} onClick={dictation.toggle}>
             {dictation.listening ? <MicOff size={20}/> : <Mic size={20}/>}
           </button>
           <PhotoPicker files={files} change={setFiles}/>
           <button className="primary-button shrink-0" disabled={!ready || busy || !canSave || dictation.listening}>저장</button>
         </fieldset>
-        {dictation.listening && <p className="text-sm text-red-700">듣는 중 · 마이크를 눌러 종료하세요.</p>}
+        {dictation.listening && <p className="text-sm text-red-700 dark:text-red-300">듣는 중 · 마이크를 눌러 종료하세요.</p>}
         {dictation.message && <p role="alert">{dictation.message}</p>}
-        {error && !editing && !deleting && <p role="alert" className="text-sm text-red-700">{error}
+        {error && !editing && !deleting && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{error}
           {!ready && <button type="button" className="underline" onClick={load}>다시 시도</button>}
         </p>}
         {message && <p role="status" className="text-sm text-brand-700">{message}
@@ -478,9 +478,9 @@ export function NotesScreen() {
         })}
       </div>
     </section>}
-    <div className="grid grid-cols-4 gap-1 rounded-xl bg-white p-1">
+    <div className="grid grid-cols-4 gap-1 rounded-xl bg-surface p-1">
       {tabs.map(value => <button key={value} aria-pressed={tab === value}
-        className="rounded-lg py-3 text-sm font-bold aria-pressed:bg-brand-700 aria-pressed:text-white"
+        className="rounded-lg py-3 text-sm font-bold aria-pressed:bg-action aria-pressed:text-white"
         onClick={() => { setTab(value); setCompleted(false); setMessage(""); }}>
         {value === "all" ? "전체" : labels[value]}
       </button>)}
@@ -505,7 +505,7 @@ export function NotesScreen() {
     {ready && !visible.length && <p className="py-8 text-center text-muted">표시할 기록이 없습니다.</p>}
     {visible.map(card)}
     {viewer && <Modal busy={busy} title={viewer.title || (viewer.pinned ? "고정 스티커" : labels[viewer.kind])} medium dismissible onClose={() => setViewerId(undefined)}>
-      {error && !deleting && <p role="alert" className="text-red-700">{error}</p>}
+      {error && !deleting && <p role="alert" className="text-red-700 dark:text-red-300">{error}</p>}
       <div className="divide-y divide-line">
         {viewer.kind === "memo" && viewer.pinned && stickerLines(viewer).map((line, index) =>
           <div key={index} className="flex items-center gap-3 py-2">
@@ -517,7 +517,7 @@ export function NotesScreen() {
         {viewer.kind === "todo" && tasks(viewer).map((item, index, items) =>
           <div key={item.index} className="flex items-center gap-3 py-2">
             <label className="flex min-w-0 flex-1 items-center gap-3">
-              <input type="checkbox" className="h-5 w-5 shrink-0 accent-green-700"
+              <input type="checkbox" className="h-5 w-5 shrink-0 accent-green-700 dark:accent-green-500"
                 checked={item.done} disabled={busy} onChange={() => save(updateTasks(viewer,
                   items.map(row => row === item ? { ...row, done: !row.done } : row)))}/>
               <span className={item.done ? "break-words text-muted line-through" : "break-words"}>{item.text}</span>
@@ -572,7 +572,7 @@ export function NotesScreen() {
           {editing.kind === "todo" && <label className="block">마감일<input type="date" className="field" value={editing.due}
             onChange={e => setEditing({ ...editing, due: e.target.value })}/></label>}
         </fieldset>
-        {error && <p role="alert" className="text-red-700">{error}</p>}
+        {error && <p role="alert" className="text-red-700 dark:text-red-300">{error}</p>}
         <button disabled={busy} className="primary-button w-full">저장</button>
       </form>
     </Modal>}

@@ -12,7 +12,7 @@ export default async function Login({
       <form
         action="/api/session"
         method="post"
-        className="w-full max-w-sm space-y-5 rounded-2xl border border-line bg-white p-7 shadow-sm"
+        className="w-full max-w-sm space-y-5 rounded-2xl border border-line bg-surface p-7 shadow-sm"
       >
         {proposalId(approvalId) && <input type="hidden" name="approvalId" value={approvalId}/>}
         {typeof mcp==="string" && authorization(mcp) && <input type="hidden" name="mcp" value={mcp}/>}
@@ -31,7 +31,7 @@ export default async function Login({
           />
         </label>
         {error && (
-          <p role="alert" className="text-sm text-red-700">
+          <p role="alert" className="text-sm text-red-700 dark:text-red-300">
             {error === "config"
               ? "서버에서 APP_PASSWORD를 설정해 주세요."
               : error === "limit"
@@ -39,7 +39,7 @@ export default async function Login({
                 : "비밀번호가 일치하지 않습니다."}
           </p>
         )}
-        <button className="w-full rounded-xl bg-brand-700 py-3 font-bold text-white">
+        <button className="w-full rounded-xl bg-action py-3 font-bold text-white">
           로그인
         </button>
       </form>

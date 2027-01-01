@@ -324,7 +324,7 @@ function Greetings({data,people,save,busy,year,setYear}:{data:Data;people:Person
             return e && <p key={side}>{summary(e)}</p>;
           })}
           {(prior.length?prior:latest?[latest]:[]).map(e=><p key={e.id}>{summary(e)} · {e.date}</p>)}
-          {received && <p>받음 {received.date} {!sent && <strong className="text-red-700">답장 인사 필요</strong>}</p>}
+          {received && <p>받음 {received.date} {!sent && <strong className="text-red-700 dark:text-red-300">답장 인사 필요</strong>}</p>}
           {sent && <p>보냄 {sent.date}</p>}
         </div>
         <div className="flex flex-wrap items-center gap-2">

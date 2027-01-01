@@ -104,7 +104,7 @@ function MeetingList({ entries, personId, places, past }: {
 function PersonCard({ person, onEdit, onDelete, events }: { events:React.ReactNode; person: Person & {meetings:Schedule[]; upcoming:Schedule[]; places:Map<string,string>}; onEdit: () => void; onDelete: () => void }) {
   const [pastOpen, setPastOpen] = useState(false);
   const latest = person.meetings[0];
-  const shades = ["bg-[#e4eee6] text-[#326347]", "bg-[#f4e9d7] text-[#8a5b26]", "bg-[#e7eaf7] text-[#515f8a]", "bg-[#f1e2ec] text-[#875478]"];
+  const shades = ["bg-[#e4eee6] text-[#326347] dark:bg-brand-50 dark:text-brand-700", "bg-[#f4e9d7] text-[#8a5b26] dark:bg-brand-50 dark:text-brand-700", "bg-[#e7eaf7] text-[#515f8a] dark:bg-brand-50 dark:text-brand-700", "bg-[#f1e2ec] text-[#875478] dark:bg-brand-50 dark:text-brand-700"];
   const shade = shades[person.name.charCodeAt(0) % shades.length];
   return <article id={"person-"+person.id} className="scroll-mt-24 card-panel flex min-w-0 flex-col px-5 pt-5 pb-1 transition-shadow hover:shadow-md">
     <div className="flex items-start gap-3">
@@ -113,7 +113,7 @@ function PersonCard({ person, onEdit, onDelete, events }: { events:React.ReactNo
         <div className="flex items-start justify-between gap-2">
           <h2 className="min-w-0 break-words text-lg font-bold tracking-tight">{person.name}</h2>
           {person.sourceTags.length>0 && <div className="flex max-w-[42%] shrink-0 flex-wrap justify-end gap-1">
-            {person.sourceTags.map(source=><span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-xs font-semibold text-slate-600 break-all" key={source}>{source}</span>)}
+            {person.sourceTags.map(source=><span className="rounded-md bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-xs font-semibold text-slate-600 dark:text-slate-200 break-all" key={source}>{source}</span>)}
           </div>}
         </div>
         {person.tags.length>0 && <div className="mt-1 flex flex-wrap gap-1">{person.tags.map(tag=><span className="tag" key={tag}>{tag}</span>)}</div>}
@@ -250,7 +250,7 @@ export function PeopleScreen() {
   }
   return <section className="mx-auto max-w-[1440px] space-y-6 px-4 py-6 sm:px-7 sm:py-9 lg:space-y-8 lg:px-10 lg:py-11">
 
-    {(calendar.failed||calendar.data?.error)&&<p role="alert" className="text-red-700">일정 동기화에 실패했습니다. <Link className="underline" href="/schedule">일정 관리</Link>에서 {calendar.data?.authorizationRequired?"Google을 다시 연결":"동기화를 다시 시도"}해 주세요.</p>}
+    {(calendar.failed||calendar.data?.error)&&<p role="alert" className="text-red-700 dark:text-red-300">일정 동기화에 실패했습니다. <Link className="underline" href="/schedule">일정 관리</Link>에서 {calendar.data?.authorizationRequired?"Google을 다시 연결":"동기화를 다시 시도"}해 주세요.</p>}
     <PersonEvents people={items} query={query}
       header={contacts=><PageHeader title="사람 관리" description="소중한 사람과의 만남을 기록하세요."
         action={contacts?"사람 추가":undefined} onAdd={openAdd} disabled={!loaded || !!loadError}/>}
@@ -271,7 +271,7 @@ export function PeopleScreen() {
         <button type="button" className="secondary-button" disabled={!loaded||!!loadError} onClick={()=>setShowTagManager(true)}><Tag size={17}/> 태그 관리</button>
       </div>
       <div className="flex flex-wrap gap-2" aria-label="관계 대분류" role="group">
-        {[{id:"",name:"전체"},...groups].map(g=><button type="button" key={g.id||"all"} aria-pressed={groupId===g.id} onClick={()=>chooseGroup(g.id)} className={`min-h-10 rounded-xl px-3.5 text-sm font-semibold ${groupId===g.id?"bg-brand-700 text-white":"border border-line bg-white text-muted"}`}>{g.name}</button>)}
+        {[{id:"",name:"전체"},...groups].map(g=><button type="button" key={g.id||"all"} aria-pressed={groupId===g.id} onClick={()=>chooseGroup(g.id)} className={`min-h-10 rounded-xl px-3.5 text-sm font-semibold ${groupId===g.id?"bg-action text-white":"border border-line bg-surface text-muted"}`}>{g.name}</button>)}
       </div>
       <div className="flex flex-col gap-2.5 xl:flex-row">
         <SearchBox value={query} onChange={setQuery} placeholder="이름, 태그, 메모 검색"/>

@@ -156,7 +156,7 @@ export function PersonForm({ person, people, catalog, onClose, onSave, candidate
  <input id={i?"person-phone-"+i:"person-phone"} aria-label={"전화번호 "+(i+1)} type="tel" maxLength={300} className="field min-w-0 flex-1" value={row.number} onChange={e=>updateRow(i,{number:e.target.value})} onBlur={()=>updateRow(i,{number:formatPhone(row.number)})} placeholder="010-1234-5678"/>
  <button className="icon-button h-10 w-9 shrink-0 text-lg" type="button" aria-label={"번호 삭제 "+(i+1)} onClick={()=>setRows(rows.length===1?[{number:"",label:""}]:rows.filter((_,j)=>i!==j))}>×</button></div>)}
  <button type="button" className="secondary-button w-full" onClick={()=>setRows([...rows,{number:"",label:""}])}>＋ 전화번호 추가</button>
-        {duplicates.length > 0 && <p role="status" className="mt-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-900">같은 전화번호가 등록된 사람: {duplicates.map(p => p.name).join(", ")}. 같은 사람인지 확인해 주세요. 자동 병합하지 않습니다.</p>}
+        {duplicates.length > 0 && <p role="status" className="mt-2 rounded-lg bg-amber-50 dark:bg-amber-950 p-2 text-xs text-amber-900 dark:text-amber-100">같은 전화번호가 등록된 사람: {duplicates.map(p => p.name).join(", ")}. 같은 사람인지 확인해 주세요. 자동 병합하지 않습니다.</p>}
       </div>
       <div><label htmlFor="person-email" className="label">이메일</label><input id="person-email" inputMode="email" maxLength={300} className="field" value={emails} onChange={e => setEmails(e.target.value)} placeholder="name@example.com"/><p className="mt-1.5 text-xs text-muted">이메일이 여러 개라면 쉼표로 구분하세요.</p></div>
       <div className="grid grid-cols-2 gap-2.5">
@@ -179,7 +179,7 @@ export function PersonForm({ person, people, catalog, onClose, onSave, candidate
       </fieldset>
       <div><label htmlFor="person-met" className="label">최근 만난 날</label><input id="person-met" type="date" max={localDate()} className="field" value={lastMet} onChange={e => setLastMet(e.target.value)}/></div>
       <div className="space-y-3 border-t border-line pt-4">
-        <div className="flex flex-wrap items-center justify-between gap-2"><label htmlFor="person-notes" className="label mb-0">만남 기록 · 메모</label><button type="button" onClick={dictation.toggle} disabled={busy||summarizing||preview!==null} aria-pressed={dictation.listening} className={`secondary-button min-h-10 px-3 py-2 text-xs ${dictation.listening ? "border-red-300 text-red-700" : ""}`}>{dictation.listening ? <MicOff size={16}/> : <Mic size={16}/>} {dictation.listening ? "음성 입력 종료" : "음성 입력"}</button>
+        <div className="flex flex-wrap items-center justify-between gap-2"><label htmlFor="person-notes" className="label mb-0">만남 기록 · 메모</label><button type="button" onClick={dictation.toggle} disabled={busy||summarizing||preview!==null} aria-pressed={dictation.listening} className={`secondary-button min-h-10 px-3 py-2 text-xs ${dictation.listening ? "border-red-300 dark:border-red-400 text-red-700 dark:text-red-300" : ""}`}>{dictation.listening ? <MicOff size={16}/> : <Mic size={16}/>} {dictation.listening ? "음성 입력 종료" : "음성 입력"}</button>
           <button type="button" className="secondary-button min-h-10 px-3 py-2 text-xs" disabled={busy||dictation.listening||summarizing||preview!==null||!draft.trim()} onClick={summarize}>{summarizing?"요약 중…":"AI 요약"}</button>
         </div>
         <textarea ref={noteInput} readOnly={summarizing||preview!==null} id="person-notes" className="field min-h-24 resize-y" rows={3} maxLength={2000} value={draft} onChange={e => setDraft(e.target.value)} placeholder="만남 내용, 기억할 점, 다음에 할 일 등"/>
@@ -192,11 +192,11 @@ export function PersonForm({ person, people, catalog, onClose, onSave, candidate
             <button type="button" className="secondary-button" onClick={()=>{setPreview(null);setNoteMessage("")}}>취소</button>
           </div>
         </section>}
-        {noteMessage && <p role="status" className="text-sm text-amber-800">{noteMessage}</p>}
+        {noteMessage && <p role="status" className="text-sm text-amber-800 dark:text-amber-200">{noteMessage}</p>}
         {original && <details><summary>원본 보기</summary><p className="whitespace-pre-wrap break-words">{original}</p>
           <button type="button" className="secondary-button" disabled={summarizing||dictation.listening||preview!==null} onClick={()=>{setDraft(original);setOriginal(undefined);setError("")}}>원본 복원</button>
         </details>}
-        {dictation.message && <p role="status" className="text-xs text-amber-800">{dictation.message}</p>}
+        {dictation.message && <p role="status" className="text-xs text-amber-800 dark:text-amber-200">{dictation.message}</p>}
         <div><label htmlFor="note-date" className="label">새 메모 날짜</label><input id="note-date" type="date" className="field" max={localDate()} value={noteDate} onChange={e => setNoteDate(e.target.value)}/></div>
         {history.length > 0 && <div className="space-y-2"><h3 className="text-sm font-semibold">지난 기록 ({history.length})</h3>
           {history.map(note => <details key={note.id} className="rounded-xl border border-line bg-canvas p-3">
@@ -205,7 +205,7 @@ export function PersonForm({ person, people, catalog, onClose, onSave, candidate
               <label className="label" htmlFor={`date-${note.id}`}>기록 날짜</label><input id={`date-${note.id}`} type="date" max={localDate()} className="field" value={note.date} onChange={e=>setHistory(old=>old.map(n=>n.id===note.id?{...n,date:e.target.value}:n))}/>
               <label className="label" htmlFor={`text-${note.id}`}>기록 내용</label><textarea id={`text-${note.id}`} className="field resize-y" rows={3} value={note.text} onChange={e=>setHistory(old=>old.map(n=>n.id===note.id?{...n,text:e.target.value}:n))}/>
               {note.original && <details><summary>원본 보기</summary><p className="whitespace-pre-wrap break-words">{note.original}</p></details>}
-              <button type="button" onClick={()=>setHistory(old=>old.filter(n=>n.id!==note.id))} className="flex min-h-10 items-center gap-1 text-xs font-semibold text-red-700"><Trash2 size={15}/> 메모 삭제</button>
+              <button type="button" onClick={()=>setHistory(old=>old.filter(n=>n.id!==note.id))} className="flex min-h-10 items-center gap-1 text-xs font-semibold text-red-700 dark:text-red-300"><Trash2 size={15}/> 메모 삭제</button>
             </div>
           </details>)}
         </div>}

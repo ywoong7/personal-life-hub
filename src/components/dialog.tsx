@@ -31,7 +31,7 @@ export function Modal({ title, children, onClose, busy = false, wide = false, me
         onClose();
       }
     }}
-    className={"fixed m-auto max-h-[90dvh] w-[calc(100%-1.5rem)] overflow-y-auto rounded-2xl bg-white p-0 shadow-2xl " +
+    className={"fixed m-auto max-h-[90dvh] w-[calc(100%-1.5rem)] overflow-y-auto rounded-2xl bg-surface text-ink p-0 shadow-2xl " +
       (wide ? "max-w-6xl" : medium ? "max-w-screen-sm" : "max-w-lg")}>
     <div className="px-5 pb-5 pt-4 sm:px-7 sm:pb-7 sm:pt-5">
       <div className="mb-5 flex items-center justify-between gap-4 border-b border-line pb-3">
@@ -46,7 +46,7 @@ export function ConfirmDelete({ name, onClose, onConfirm, busy, error, account }
   return <Modal title="기록 삭제" onClose={onClose} busy={busy}>
     <p className="break-words leading-relaxed"><strong>{name}</strong> 기록을 삭제할까요?</p>
     <p className="mt-2 text-sm text-muted">{account ? account + " Google 연락처와 허브에서 함께 삭제합니다. 휴대폰에도 반영됩니다." : "삭제한 기록은 되돌릴 수 없습니다."}</p>
-    {error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}
+    {error && <p role="alert" className="mt-3 text-sm text-red-700 dark:text-red-300">{error}</p>}
     <div className="mt-6 flex gap-2">
       <button type="button" autoFocus className="secondary-button flex-1" disabled={busy} onClick={onClose}>취소</button>
       <button type="button" className="min-h-12 flex-1 rounded-xl bg-red-700 px-4 py-3 text-sm font-bold text-white hover:bg-red-800" disabled={busy} onClick={onConfirm}>{busy ? "삭제 중..." : "삭제"}</button>

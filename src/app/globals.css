@@ -2,26 +2,52 @@
 @tailwind components;
 @tailwind utilities;
 
-:root { color-scheme: light; }
+:root {
+  color-scheme: light;
+  --canvas: #f7f8f5;
+  --surface: 255 255 255;
+  --ink: #202720;
+  --muted: #616a61;
+  --line: #e5e9e2;
+  --brand-soft: 237 245 238;
+  --brand-tint: #dbece0;
+  --brand-focus: #2d6f46;
+  --brand-text: #245a39;
+  --brand-strong: #1c4930;
+}
+:root.dark {
+  color-scheme: dark;
+  --canvas: #121815;
+  --surface: 30 39 34;
+  --ink: #eef4ef;
+  --muted: #b3c2b7;
+  --line: #435148;
+  --brand-soft: 37 61 47;
+  --brand-tint: #304d3b;
+  --brand-focus: #7bcca0;
+  --brand-text: #98dfb3;
+  --brand-strong: #b7f1cb;
+}
 @layer base {
   * { box-sizing: border-box; }
-  html { -webkit-tap-highlight-color: transparent; }
+  html { @apply bg-canvas; -webkit-tap-highlight-color: transparent; }
   body { @apply bg-canvas text-ink antialiased; }
   button, input, select, textarea { font: inherit; }
-  button, a, input, select, textarea { @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2; }
+  button, a, input, select, textarea { @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas; }
   button:disabled { @apply cursor-not-allowed opacity-50; }
 }
 @layer components {
-  .primary-button { @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-brand-700 px-4 py-3 text-sm font-bold text-white transition-colors hover:bg-brand-800; }
-  .secondary-button { @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-line bg-white px-4 py-3 text-sm font-semibold text-ink hover:bg-canvas; }
-  .field { @apply w-full min-h-12 rounded-xl border border-line bg-white px-3.5 py-3 text-base text-ink placeholder:text-gray-400 outline-none focus:border-brand-600 focus:ring-1 focus:ring-brand-600; }
-  .filter-field { @apply min-h-12 rounded-xl border border-line bg-white px-3 py-2.5 text-sm font-medium text-ink; }
+  .primary-button { @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-action px-4 py-3 text-sm font-bold text-white transition-colors hover:bg-action-hover; }
+  .secondary-button { @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-line bg-surface px-4 py-3 text-sm font-semibold text-ink hover:bg-canvas; }
+  .field { @apply w-full min-h-12 rounded-xl border border-line bg-surface px-3.5 py-3 text-base text-ink placeholder:text-muted outline-none focus:border-brand-600 focus:ring-1 focus:ring-brand-600; }
+  .filter-field { @apply min-h-12 rounded-xl border border-line bg-surface px-3 py-2.5 text-sm font-medium text-ink; }
   .label { @apply mb-1.5 block text-sm font-semibold text-ink; }
   .icon-button { @apply inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-canvas hover:text-ink; }
   .tag { @apply inline-flex max-w-full items-center break-all rounded-md bg-brand-50 px-2.5 py-1 text-xs font-semibold text-brand-700; }
-  .card-panel { @apply rounded-2xl border border-line bg-white shadow-card; }
+  .card-panel { @apply rounded-2xl border border-line bg-surface shadow-card; }
 }
 dialog::backdrop { background: rgba(23, 34, 27, .45); backdrop-filter: blur(2px); }
+.dark dialog::backdrop { background: rgb(0 0 0 / 65%); }
 @supports (padding: env(safe-area-inset-bottom)) {
   .safe-tabbar { padding-bottom: max(0.5rem, env(safe-area-inset-bottom)); }
   .safe-content { padding-bottom: calc(6rem + env(safe-area-inset-bottom)); }

@@ -146,7 +146,7 @@ export function ApprovalCard({
             {result.results.map((r) => (
               <li
                 key={r.personId}
-                className={r.status === "conflict" ? "text-red-700 break-words" : "break-words"}
+                className={r.status === "conflict" ? "text-red-700 dark:text-red-300 break-words" : "break-words"}
               >
                 {outcomes[r.status]} · {names[r.personId] ?? r.name}
               </li>
@@ -157,7 +157,7 @@ export function ApprovalCard({
           <p>충돌한 사람만 다시 조회해 새 제안을 요청해 주세요.</p>
         )}
         {error && (
-          <p role="alert" className="text-red-700">
+          <p role="alert" className="text-red-700 dark:text-red-300">
             {error}
           </p>
         )}

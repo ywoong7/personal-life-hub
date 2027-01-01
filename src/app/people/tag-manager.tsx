@@ -59,13 +59,13 @@ export function TagManager({ people, catalog, onChange, onFilter, onClose }: Tag
 
  function arrows(name?:string){
  const index=name?names.indexOf(name):groups.indexOf(active);
- return <span className="inline-flex gap-1">{([-1,1] as const).map(by=><button key={by} type="button" className="rounded-lg border border-line bg-white px-3 py-2 text-brand-700 disabled:opacity-30" disabled={busy||index+by<0||index+by>=(name?names:groups).length} aria-label={(name??active.name)+(by<0?" 위로":" 아래로")} onClick={()=>apply({action:"move",kind,by,name,groupId:active.id})}>{by<0?"↑":"↓"}</button>)}</span>
+ return <span className="inline-flex gap-1">{([-1,1] as const).map(by=><button key={by} type="button" className="rounded-lg border border-line bg-surface px-3 py-2 text-brand-700 disabled:opacity-30" disabled={busy||index+by<0||index+by>=(name?names:groups).length} aria-label={(name??active.name)+(by<0?" 위로":" 아래로")} onClick={()=>apply({action:"move",kind,by,name,groupId:active.id})}>{by<0?"↑":"↓"}</button>)}</span>
  }
   return <Modal title="태그 관리" onClose={onClose} busy={busy}>
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-1 rounded-xl bg-canvas p-1" aria-label="태그 종류" role="group">
         {([{key:"tags",name:"관계 · 그룹"},{key:"sourceTags",name:"출처 · 계정"}] as const).map(tab=>
-          <button type="button" key={tab.key} disabled={busy} aria-pressed={kind===tab.key} onClick={()=>selectKind(tab.key)} className={`min-h-10 rounded-lg px-2 text-sm font-semibold ${kind===tab.key?"bg-white text-brand-700 shadow-sm":"text-muted"}`}>{tab.name}</button>)}
+          <button type="button" key={tab.key} disabled={busy} aria-pressed={kind===tab.key} onClick={()=>selectKind(tab.key)} className={`min-h-10 rounded-lg px-2 text-sm font-semibold ${kind===tab.key?"bg-surface text-brand-700 shadow-sm":"text-muted"}`}>{tab.name}</button>)}
       </div>
       {kind==="tags"&&<div className="space-y-2 rounded-xl border border-line bg-canvas p-3">
         <div className="flex items-center justify-between"><label className="label" htmlFor="tag-group">대분류 · 순서</label>{arrows()}</div>
@@ -79,7 +79,7 @@ export function TagManager({ people, catalog, onChange, onFilter, onClose }: Tag
           <label className="label" htmlFor="group-name">대분류 이름</label><input id="group-name" className="field" value={groupName} maxLength={80} required onChange={e=>setGroupName(e.target.value)}/>
           <div className="flex gap-2"><button className="primary-button min-h-10 flex-1 py-2" type="submit" disabled={busy||!groupName.trim()}>대분류 저장</button><button className="secondary-button min-h-10 flex-1 py-2" type="button" onClick={()=>setGroupEdit(null)}>취소</button></div>
         </form>}
-        {groupEdit==="delete"&&<div className="space-y-2 rounded-lg bg-red-50 p-3 text-sm text-red-800"><p>대분류만 삭제합니다. 하위 태그와 사람은 삭제하지 않고 {groups.find(g=>g.id===OTHER_GROUP)?.name}로 옮깁니다.</p><div className="flex gap-2"><button type="button" className="secondary-button min-h-10 flex-1" disabled={busy} onClick={()=>void apply({action:"deleteGroup",kind:"tags",groupId:active.id})}>삭제 확인</button><button type="button" className="secondary-button min-h-10 flex-1" onClick={()=>setGroupEdit(null)}>취소</button></div></div>}
+        {groupEdit==="delete"&&<div className="space-y-2 rounded-lg bg-red-50 dark:bg-red-950 p-3 text-sm text-red-800 dark:text-red-200"><p>대분류만 삭제합니다. 하위 태그와 사람은 삭제하지 않고 {groups.find(g=>g.id===OTHER_GROUP)?.name}로 옮깁니다.</p><div className="flex gap-2"><button type="button" className="secondary-button min-h-10 flex-1" disabled={busy} onClick={()=>void apply({action:"deleteGroup",kind:"tags",groupId:active.id})}>삭제 확인</button><button type="button" className="secondary-button min-h-10 flex-1" onClick={()=>setGroupEdit(null)}>취소</button></div></div>}
       </div>}
       <form onSubmit={add} className="space-y-1.5">
         <label className="label" htmlFor="new-tag">새 태그</label>
@@ -91,10 +91,10 @@ export function TagManager({ people, catalog, onChange, onFilter, onClose }: Tag
         {names.length===0&&<p className="p-4 text-sm text-muted">아직 등록된 태그가 없습니다.</p>}
         {names.map(name=><div className="space-y-2 p-3" key={name}>
           <div className="flex flex-wrap items-center gap-1.5">
-            <div className="min-w-0 flex-1"><span className={`inline-block max-w-full break-all rounded-md px-2 py-1 text-sm font-semibold ${kind==="tags"?"bg-brand-50 text-brand-700":"bg-slate-100 text-slate-600"}`}>{name}</span></div>
+            <div className="min-w-0 flex-1"><span className={`inline-block max-w-full break-all rounded-md px-2 py-1 text-sm font-semibold ${kind==="tags"?"bg-brand-50 text-brand-700":"bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-200"}`}>{name}</span></div>
             {arrows(name)}<button type="button" disabled={busy} onClick={()=>onFilter(kind,name)} aria-label={`${name} 태그 사람 보기`} className="min-h-10 shrink-0 rounded-lg px-2 text-xs font-semibold text-brand-700 hover:bg-brand-50 tabular-nums">{count(name)}명</button>
             <button type="button" disabled={busy} aria-label={`${name} 태그 수정`} onClick={()=>editTag("rename",name)} className="icon-button h-10 w-10"><Pencil size={16}/></button>
-            <button type="button" disabled={busy} aria-label={`${name} 태그 삭제`} onClick={()=>editTag("delete",name)} className="icon-button h-10 w-10 hover:bg-red-50 hover:text-red-700"><Trash2 size={16}/></button>
+            <button type="button" disabled={busy} aria-label={`${name} 태그 삭제`} onClick={()=>editTag("delete",name)} className="icon-button h-10 w-10 hover:bg-red-50 dark:hover:bg-red-950 hover:text-red-700 dark:hover:text-red-300"><Trash2 size={16}/></button>
           </div>
           {edit?.name===name&&edit.action==="rename"&&<form className="rounded-lg bg-canvas p-3 space-y-2" onSubmit={e=>{e.preventDefault();void apply({action:"rename",kind,name,nextName:rename,groupId:kind==="tags"?moveTo:undefined});}}>
             <label className="label" htmlFor="rename-tag">변경할 태그 이름</label>
@@ -103,16 +103,16 @@ export function TagManager({ people, catalog, onChange, onFilter, onClose }: Tag
             <p className="text-xs text-muted">{count(name)}명의 사람 정보에도 변경된 이름이 적용됩니다.</p>
             <div className="flex gap-2"><button type="submit" disabled={busy||!rename.trim()||(rename.trim()===name&&(kind!=="tags"||moveTo===active.id))} className="primary-button min-h-10 flex-1 py-2">변경 저장</button><button type="button" disabled={busy} className="secondary-button min-h-10 flex-1 py-2" onClick={()=>setEdit(null)}>취소</button></div>
           </form>}
-          {edit?.name===name&&edit.action==="delete"&&<div className="rounded-lg border border-red-100 bg-red-50 p-3 space-y-2">
-            <p className="break-words text-sm font-semibold text-red-800">‘{name}’ 태그를 삭제할까요?</p>
-            <p className="text-xs leading-relaxed text-red-800">연결된 {count(name)}명의 사람과 연락처, 메모는 그대로 남습니다. 해당 태그만 제거됩니다.</p>
+          {edit?.name===name&&edit.action==="delete"&&<div className="rounded-lg border border-red-100 dark:border-red-800 bg-red-50 dark:bg-red-950 p-3 space-y-2">
+            <p className="break-words text-sm font-semibold text-red-800 dark:text-red-200">‘{name}’ 태그를 삭제할까요?</p>
+            <p className="text-xs leading-relaxed text-red-800 dark:text-red-200">연결된 {count(name)}명의 사람과 연락처, 메모는 그대로 남습니다. 해당 태그만 제거됩니다.</p>
             <div className="flex gap-2"><button type="button" disabled={busy} onClick={()=>void apply({action:"delete",kind,name})} className="min-h-10 flex-1 rounded-xl bg-red-700 px-3 text-sm font-bold text-white hover:bg-red-800">태그 삭제 확인</button><button type="button" disabled={busy} onClick={()=>setEdit(null)} className="secondary-button min-h-10 flex-1 py-2">취소</button></div>
           </div>}
         </div>)}
       </div>
-      {error&&<p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+      {error&&<p role="alert" className="rounded-lg bg-red-50 dark:bg-red-950 p-3 text-sm text-red-700 dark:text-red-300">{error}</p>}
       {message&&<p role="status" className="rounded-lg bg-brand-50 p-3 text-sm text-brand-700">{message}</p>}
-      <div className="sticky bottom-0 border-t border-line bg-white py-3"><button type="button" disabled={busy} onClick={onClose} className="secondary-button w-full">완료</button></div>
+      <div className="sticky bottom-0 border-t border-line bg-surface py-3"><button type="button" disabled={busy} onClick={onClose} className="secondary-button w-full">완료</button></div>
     </div>
   </Modal>;
 }
