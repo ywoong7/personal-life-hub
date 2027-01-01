@@ -18,6 +18,7 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 
 # Life Hub 개발 지침
 
+- Lifehub 작업은 E:\dev\lifehub-main에서만 진행한다. 시작 전에 작업 경로와 Git 저장소 루트를 확인하고, 다른 경로에서 시작한 경우 모든 명령의 작업 폴더를 E:\dev\lifehub-main으로 명시한다. OneDrive의 사본을 사용하거나 그곳에 파일을 저장하지 않는다. 삭제된 ChatGPT 및 ChatGPT(OLD) 폴더를 다시 만들지 않는다.
 - 요청 범위와 git status를 확인하고 기존 작업을 보존한다. 기능별 진입점은 [기능 지도](docs/FEATURES.md)에서 찾고 관련 파일과 테스트만 읽는다. 문서와 코드가 다르면 실제 동작을 확인해 문서를 고친다.
 - 화면과 API는 [구조](docs/ARCHITECTURE.md), 저장과 백업은 [DB](docs/DATABASE.md), 실행과 검증은 [개발](docs/DEVELOPMENT.md)을 참조한다. 기존 함수와 컴포넌트를 재사용하고 한국어 문구와 모바일·PC 동작을 확인한다.
 - 개인정보, 환경 변수 값, 백업 원문을 출력하거나 커밋하지 않는다. 운영 DB 변경 전 영향과 복구 절차를 확인하고 격리된 DB에서 기존 자료 호환성을 검증한다.
