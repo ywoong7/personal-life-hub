@@ -10,7 +10,7 @@ import { EmptyState, ErrorState, LoadingCards, PageHeader, SearchBox, StatTiles 
 import { ConfirmDelete } from "@/components/dialog";
 import { RecordActions } from "@/components/record-actions";
 import { PersonForm } from "./person-form";
-import { collectPersonTags, matchesPersonTag, matchesRelationGroup, relationGroups, groupForTag, OTHER_GROUP, UNTAGGED, type TagChange } from "@/lib/person-tags";
+import { collectPersonTags, matchesPersonTag, matchesRelationGroup, relationGroups, groupForTag, untaggedGroupId, UNTAGGED, type TagChange } from "@/lib/person-tags";
 import { catalog as getPersonTagCatalog } from "@/lib/data";
 import { TagManager } from "./tag-manager";
 import { displayBirthday } from "@/lib/birthdays";
@@ -173,7 +173,7 @@ export function PeopleScreen() {
       <div className="flex flex-col gap-2.5 xl:flex-row">
         <SearchBox value={query} onChange={setQuery} placeholder="이름, 태그, 메모 검색"/>
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:flex"><select aria-label="그룹 태그 필터" className="filter-field min-w-0" value={tag} onChange={e => setTag(e.target.value)}>
-          <option value="">소분류 태그</option>{(groupId===OTHER_GROUP||(!groupId&&(ungrouped||tag===UNTAGGED)))&&<option value={UNTAGGED}>미분류</option>}{tag && tag!==UNTAGGED && !tags.includes(tag) && <option value={tag}>{tag}</option>}{tags.map(t => <option key={t} value={t}>{t}</option>)}
+          <option value="">소분류 태그</option>{(groupId===untaggedGroupId(catalog)||(!groupId&&(ungrouped||tag===UNTAGGED)))&&<option value={UNTAGGED}>미분류(자동)</option>}{tag && tag!==UNTAGGED && !tags.includes(tag) && <option value={tag}>{tag}</option>}{tags.map(t => <option key={t} value={t}>{t}</option>)}
         </select>
         <select aria-label="계정별 연락처 필터" className="filter-field min-w-0" value={source} onChange={e=>setSource(e.target.value)}><option value="">모든 계정</option>{source&&source!==UNTAGGED&&!sources.includes(source)&&<option>{source}</option>}{sources.map(value=><option key={value}>{value}</option>)}<option value={UNTAGGED}>출처 미지정</option></select>
         <select aria-label="정렬" className="filter-field col-span-2 min-w-0 sm:col-span-1" value={sort} onChange={e => setSort(e.target.value)}><option value="recent">최근 만남순</option><option value="name">이름순</option><option value="updated">최근 수정순</option></select></div>

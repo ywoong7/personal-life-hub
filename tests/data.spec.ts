@@ -241,6 +241,11 @@ test("2단계 관계: 기존 태그와 조직명 변환, 다중 관계 필터, �
   expect(matchesRelationGroup(p,catalog,"work")).toBe(true);
   expect(matchesRelationGroup(p,catalog,"personal")).toBe(true);
   expect(matchesRelationGroup({...p,tags:[]},catalog,"other")).toBe(true);
+  const withEtc = planTagChange([p], catalog, {action:"addGroup", kind:"tags", name:"기타"}).catalog;
+  const etc = withEtc.relationGroups.find(group => group.name === "기타")!;
+  expect(matchesRelationGroup({...p,tags:[]},withEtc,etc.id)).toBe(true);
+  expect(matchesRelationGroup({...p,tags:[]},withEtc,"other")).toBe(false);
+  expect(matchesRelationGroup(p,withEtc,"other")).toBe(true);
   expect(catalog.sourceTags).toContain("계정");
   const added=planTagChange([p],catalog,{action:"addGroup",kind:"tags",name:"새 대분류"});
   const group=added.catalog.relationGroups.find(g=>g.name==="새 대분류")!;

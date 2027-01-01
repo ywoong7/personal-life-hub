@@ -66,9 +66,13 @@ export function relationGroups(catalog:PersonTagCatalog) {
 export function groupForTag(catalog:PersonTagCatalog,tag:string) {
   return relationGroups(catalog).find(g=>g.tags.includes(normalizeRelationTag(tag)));
 }
+export function untaggedGroupId(catalog: PersonTagCatalog) {
+  return relationGroups(catalog).find(group => group.name === "기타")?.id ?? OTHER_GROUP;
+}
+
 export function matchesRelationGroup(person:Tagged, catalog:PersonTagCatalog,groupId:string) {
   if(!groupId)return true;
-  if(!person.tags.length)return groupId===OTHER_GROUP;
+  if(!person.tags.length)return groupId===untaggedGroupId(catalog);
   return person.tags.some(t=>(groupForTag(catalog,t)?.id??OTHER_GROUP)===groupId);
 }
 /** Existing classifications win during merge; new groups and unused tags are retained. */
@@ -120,7 +124,7 @@ export function planTagChange(people:Person[], catalog:PersonTagCatalog, change:
       group.name=name;
       return result(people,{...current,relationGroups:groups},affected);
     }
-    if(group.id===OTHER_GROUP)throw new Error("미분류 태그를 보관하는 기본 대분류는 삭제할 수 없습니다.");
+    if(group.id===OTHER_GROUP)throw new Error("기본 대분류는 삭제할 수 없습니다.");
     const fallback=groups.find(g=>g.id===OTHER_GROUP)!;
     fallback.tags.push(...group.tags);
     return result(people,{...current,relationGroups:groups.filter(g=>g.id!==group.id)},affected);
