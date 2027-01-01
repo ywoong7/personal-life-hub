@@ -101,19 +101,61 @@ let browser, client, access, proposalId, refreshToken;
   const tools = await client.listTools();
   console.log("tools", tools.tools.length);
   assert.equal(tools.tools.length, 23);
+  const byName = new Map(tools.tools.map((t) => [t.name, t]));
+  for (const name of [
+    "proposeGreetings",
+    "proposeNote",
+    "proposeNoteUpdate",
+    "proposePersonUpdate",
+    "proposePersonNote",
+    "proposeRestaurantUpdate",
+  ]) {
+    const tool = byName.get(name);
+    assert.equal(tool.annotations.readOnlyHint, false);
+    assert.deepEqual(tool._meta.securitySchemes[0].scopes, ["lifehub.read", "lifehub.propose"]);
+  }
+  const detailEnabled = (process.env.EXTERNAL_API_DETAIL_CLIENTS ?? "")
+    .split(",")
+    .some((key) => key.trim() === "chatgpt");
   const call = async (name, args) => {
     const r = await client.callTool({ name, arguments: args });
     assert.equal(r.isError, false);
     return JSON.parse(r.content[0].text);
   };
+  const greetings = await call("listGreetings", { year: 2099, season: "신정" });
+  assert.ok(Array.isArray(greetings.items));
+  assert.ok(
+    greetings.items.every(
+      (person) => !Object.hasOwn(person, "phoneNumbers") && !Object.hasOwn(person, "amount"),
+    ),
+  );
+  const notes = await call("listNotes", { kind: "todo", limit: 1 });
+  assert.ok(notes.items.every((note) => note.kind === "todo" && !Object.hasOwn(note, "body")));
+  if (notes.items.length) {
+    const id = notes.items[0].id;
+    assert.ok(!Object.hasOwn(await call("getNote", { id }), "body"));
+    if (detailEnabled)
+      assert.equal(typeof (await call("getNote", { id, fields: "body" })).body, "string");
+  }
+  const noteArgs = {
+    requestId: crypto.randomUUID(),
+    kind: "todo",
+    body: "MCP 개발 테스트",
+    dueDate: "2099-12-03",
+  };
+  const noteProposal = await call("proposeNote", noteArgs);
+  assert.equal(noteProposal.status, "pending");
+  assert.equal((await call("proposeNote", noteArgs)).proposalId, noteProposal.proposalId);
+  assert.equal((await call("getProposal", { id: noteProposal.proposalId })).recordId, null);
+  await page.goto(noteProposal.approvalUrl);
+  await page.getByRole("button", { name: "취소", exact: true }).click({ timeout: 10000 });
+  await page.getByText("취소했습니다.").waitFor({ timeout: 8000 });
+  assert.equal((await call("getProposal", { id: noteProposal.proposalId })).status, "cancelled");
   const restaurants = await call("listRestaurants", { limit: 1 });
   assert.ok(Array.isArray(restaurants.items));
   const detailKeys = ["phone", "address", "mapUrl", "review"];
-  const detailEnabled = (process.env.EXTERNAL_API_DETAIL_CLIENTS ?? "")
-    .split(",")
-    .some((key) => key.trim() === "chatgpt");
-  const getRestaurant = tools.tools.find((t) => t.name === "getRestaurant");
-  assert.equal(!!getRestaurant.inputSchema.properties.fields, detailEnabled);
+  assert.equal(!!byName.get("getNote").inputSchema.properties.fields, detailEnabled);
+  assert.equal(!!byName.get("getRestaurant").inputSchema.properties.fields, detailEnabled);
   for (const item of restaurants.items) {
     assert.ok(detailKeys.every((key) => !Object.hasOwn(item, key)));
     const basic = await call("getRestaurant", { id: item.id });
@@ -198,8 +240,25 @@ let browser, client, access, proposalId, refreshToken;
   const limitedTools = await client.listTools();
   assert.equal(limitedTools.tools.length, 11);
   assert.ok(limitedTools.tools.every((t) => t.annotations?.readOnlyHint));
-  assert.ok(!limitedTools.tools.find((t) => t.name === "getPerson").inputSchema.properties.fields);
-  assert.ok(!limitedTools.tools.find((t) => t.name === "getRestaurant").inputSchema.properties.fields);
+  for (const name of ["getPerson", "getRestaurant", "getNote"]) {
+    assert.ok(!limitedTools.tools.find((t) => t.name === name).inputSchema.properties.fields);
+  }
+  assert.ok(
+    (
+      await client.callTool({
+        name: "getNote",
+        arguments: { id: crypto.randomUUID(), fields: "body" },
+      })
+    ).isError,
+  );
+  assert.ok(
+    (
+      await client.callTool({
+        name: "proposeNote",
+        arguments: { requestId: crypto.randomUUID(), kind: "todo", body: "test" },
+      })
+    ).isError,
+  );
   assert.equal((await form("/mcp/revoke", { client_id, token: refreshToken })).status, 200);
   console.log("read-only tools, detail restriction, consent denial OK");
 })()
