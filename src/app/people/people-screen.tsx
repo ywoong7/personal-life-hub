@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CalendarDays, ContactRound, Tag, UsersRound, NotebookPen, Building2, Mail, Phone, Cake } from "lucide-react";
 import type { Person, PersonTagCatalog, PersonTagKind } from "@/types/entities";
 import { googlePerson, repositories, managePersonTag } from "@/lib/data";
@@ -88,11 +88,26 @@ export function PeopleScreen() {
   const [groupId,setGroupId]=useState("");
   const [source, setSource] = useState("");
   const [sort, setSort] = useState("recent");
-  const [form, setForm] = useState<{ person: Person | null; initialRecord?: {id:string; name:string} } | null>(null);
+  const [form, setForm] = useState<{
+    person: Person | null;
+    initialRecord?: {id:string; name:string};
+    scrollY?: number;
+  } | null>(null);
+  const pendingScroll = useRef<number | null>(null);
   const [deleting, setDeleting] = useState<Person | null>(null);
   const [busy, setBusy] = useState(false);
   const [deleteError, setDeleteError] = useState("");
   const [message, setMessage] = useState("");
+  useEffect(() => {
+    if (form || pendingScroll.current === null) return;
+    // Wait for the dialog to release focus and the updated list to render.
+    const frame = requestAnimationFrame(() => {
+      const top = pendingScroll.current;
+      pendingScroll.current = null;
+      if (top !== null) window.scrollTo({ top, behavior: "instant" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [form]);
   useEffect(()=>{
     if (!loaded || loadError) return;
     try { setCatalog(getPersonTagCatalog()); } catch { /* The repository reports storage errors on load. */ }
@@ -115,6 +130,12 @@ export function PeopleScreen() {
   }, [items, query, tag, source, sort, catalog, groupId]);
   function reset() { setQuery(""); setGroupId(""); setTag(""); setSource(""); setSort("recent"); }
   function openAdd() { setForm({ person: null }); }
+  function openEdit(id: string) {
+    const person = records.find(record => record.id === id);
+    if (!person) return;
+    pendingScroll.current = null;
+    setForm({ person, scrollY: window.scrollY });
+  }
   function filterByTag(kind: PersonTagKind, name: string) {
     reset();
     if (kind==="tags") {setGroupId(groupForTag(catalog,name)?.id??"");setTag(name);} else setSource(name);
@@ -157,7 +178,8 @@ export function PeopleScreen() {
         person={form.person} people={items} catalog={catalog} onClose={()=>setForm(null)}
         onSave={async (input,id,eventIds,greeting)=>{
           await save(input,id,eventIds,greeting);
-          reset();
+          if (id) pendingScroll.current = form.scrollY ?? null;
+          else reset();
           setMessage(id?"사람 정보를 수정했습니다.":"사람을 추가했습니다.");
         }}/>}
     >{history => <>
@@ -184,7 +206,7 @@ export function PeopleScreen() {
         <p className="sr-only" role="status">{message}</p>
       </div>
       {!loaded ? <LoadingCards/> : loadError ? <ErrorState error={loadError} onRetry={() => void reload()}/> : visible.length === 0 ? <EmptyState icon={UsersRound} filtered={!!(query || groupId || tag || source)} title="아직 등록된 사람이 없어요." addLabel="첫 사람 추가" onReset={reset} onAdd={openAdd}/> :
-        <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-1 lg:grid-cols-2 xl:grid-cols-3">{visible.map(person => <PersonCard events={history(person)} key={person.id} person={person} onEdit={() => setForm({ person:records.find(p=>p.id===person.id)! })} onDelete={() => { setDeleting(person); setDeleteError(""); }}/>)}</div>}
+        <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-1 lg:grid-cols-2 xl:grid-cols-3">{visible.map(person => <PersonCard events={history(person)} key={person.id} person={person} onEdit={() => openEdit(person.id)} onDelete={() => { setDeleting(person); setDeleteError(""); }}/>)}</div>}
     </div>
 
     {showTagManager && <TagManager people={items} catalog={catalog} onChange={updateTag} onFilter={filterByTag} onClose={()=>setShowTagManager(false)}/>}
