@@ -36,3 +36,13 @@ Lifehub MCP는 Streamable HTTP로 14개 도구를 제공한다. ChatGPT용 REST 
 5. 같은 계정의 모바일 앱에서 플러그인 사용 가능 여부와 도구 호출을 확인한다. 모바일 접근은 계정의 플러그인 지원에 따라 달라진다.
 
 [ChatGPT MCP 연결 안내](https://developers.openai.com/api/docs/guides/custom-mcp-server) · [OAuth 인증 안내](https://developers.openai.com/plugins/build/auth)
+
+## 식당 상세 조회와 등록 제안 운영 검증 (2027-01-01)
+
+배포 커밋 `fcb8474` 기준으로 ChatGPT의 Lifehub Primary 연결이 운영 `/mcp`를 가리키는지 확인했다. 도구를 새로고침한 뒤 새 대화에서 `@Lifehub`를 선택해 상세 조회와 등록 제안의 입력 정의에 전화번호, 주소, 지도 링크, 후기가 모두 포함된 것을 확인했다.
+
+- **상세 조회** — 운영 식당 한 곳에 `getRestaurant`의 `fields`로 `phone,address,mapUrl,review`를 지정했다. 네 항목 모두 값이 채워져 있었다. 지도 링크는 URL 형식만 확인했다.
+- **등록 제안** — 중복 검색 결과가 0건인 테스트 식당의 등록을 한 건 제안했다. 웹 승인 화면에서 네 항목이 입력값과 일치했다.
+- **취소** — 승인 실행 전에 제안을 취소했다. 페이지를 새로고침해도 취소 상태가 유지됐다. `getProposal`은 `status: cancelled`와 `recordId: null`을 반환했다. 지역 제한 없이 테스트 식당 이름을 검색한 결과는 0건이었다.
+
+이번 운영 검증은 취소와 미등록 확인까지로 마쳤다. **실제 저장과 재조회는 다음 식당 등록 때 확인한다.** 사용자가 웹에서 등록을 실행한 뒤 `getProposal`에서 `done` 상태와 `recordId`를 확인하고, 해당 ID로 `getRestaurant`을 호출해 입력한 상세 항목이 저장된 값과 일치하는지 대조한다.
