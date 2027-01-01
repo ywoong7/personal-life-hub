@@ -27,6 +27,40 @@ function summary(e:Entry, compact=false) {
   return [e.title,e.type,e.amount && money(e.amount),direction].filter(Boolean).join(" · ");
 }
 
+function cardEventSummary(entry: Entry) {
+  return `${entry.date ?? "일자 미상"} · ${summary(entry)}`;
+}
+
+function CardEvent({ entry }: { entry: Entry }) {
+  const [expanded, setExpanded] = useState(false);
+  return <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}
+    className={`block w-full text-left ${expanded ? "break-words" : "truncate"}`}>
+    {cardEventSummary(entry)}
+  </button>;
+}
+
+function CardEventList({ entries }: { entries: Entry[] }) {
+  const [showAll, setShowAll] = useState(false);
+  const limitMobile = !showAll && entries.length > 5;
+  return <div className="mt-1 space-y-1 lg:max-h-48 lg:overflow-y-auto">
+    {entries.map((entry, index) => <div key={entry.id} className={limitMobile && index >= 5 ? "hidden lg:block" : undefined}>
+      <CardEvent entry={entry}/>
+    </div>)}
+    {limitMobile && <button type="button" className="font-semibold text-brand-700 lg:hidden" onClick={() => setShowAll(true)}>더 보기</button>}
+  </div>;
+}
+
+function CardEventHistory({ entries }: { entries: Entry[] }) {
+  const [open, setOpen] = useState(false);
+  return <div>
+    <details onToggle={event => setOpen(event.currentTarget.open)}>
+      <summary className="cursor-pointer font-semibold">경조사·인사 {entries.length}건</summary>
+      {open && <CardEventList entries={entries}/>}
+    </details>
+    {!open && <p className="mt-1 truncate">{cardEventSummary(entries[0])}</p>}
+  </div>;
+}
+
 function contactHistory(e:Entry) {
   if (!isMemorialReceipt(e)) {
     return [e.date??"일자 미상",summary(e),e.memo].filter(Boolean).join(" · ");
@@ -359,10 +393,7 @@ export function PersonEvents({people,query,children,header,register,form}:{
     const entries=data.events.filter(e=>e.personId===p.id);
     return <div className="mt-4 space-y-2 border-t border-line pt-3 text-sm">
       <label className="block"><input type="checkbox" disabled={busy} checked={targets.has(p.id)} onChange={e=>void save({action:"target",year:contactYear,kind:"신정",personId:p.id,enabled:e.target.checked})}/> {contactYear} 새해인사 대상</label>
-      {entries.length>0 && <details open>
-        <summary className="cursor-pointer font-semibold">경조사·인사 {entries.length}건</summary>
-        {entries.map(e=><p className="mt-1 break-words" key={e.id}>{contactHistory(e)}</p>)}
-      </details>}
+      {entries.length > 0 && <CardEventHistory entries={entries}/>}
       <button className="font-semibold text-brand-700" onClick={()=>setEditor({personId:p.id,name:p.name,direction:"given"})}>+ 경조사 기록</button>
     </div>;
   }

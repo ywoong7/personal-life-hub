@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CalendarDays, ContactRound, Tag, UsersRound, NotebookPen, Building2, Mail, Phone, Cake } from "lucide-react";
-import type { Person, PersonTagCatalog, PersonTagKind } from "@/types/entities";
+import type { Person, PersonNote, PersonTagCatalog, PersonTagKind } from "@/types/entities";
 import { googlePerson, repositories, managePersonTag } from "@/lib/data";
 import { useCollection } from "@/lib/use-collection";
 import { daysAgo, displayDate, localDate } from "@/lib/dates";
@@ -25,7 +25,85 @@ function meetingTitle({kind, title}: Schedule) {
   return !kind || first === kind.trim() ? title : `${kind} · ${title}`;
 }
 
+function CardNote({ note }: { note: PersonNote }) {
+  const [expanded, setExpanded] = useState(false);
+  return <div>
+    <p className="text-xs font-semibold">{displayDate(note.date)}</p>
+    <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}
+      className={`w-full whitespace-pre-wrap break-words text-left leading-relaxed ${expanded ? "block" : "line-clamp-2"}`}>
+      {note.text}
+    </button>
+    {note.original && <details>
+      <summary className="cursor-pointer text-xs text-brand-700">원본 보기</summary>
+      <p className="whitespace-pre-wrap break-words">{note.original}</p>
+    </details>}
+  </div>;
+}
+
+function CardNoteList({ notes }: { notes: PersonNote[] }) {
+  const [showAll, setShowAll] = useState(false);
+  const limitMobile = !showAll && notes.length > 5;
+  return <div className="mt-2 space-y-2 lg:max-h-48 lg:overflow-y-auto">
+    {notes.map((note, index) => <div key={note.id} className={limitMobile && index >= 5 ? "hidden lg:block" : undefined}>
+      <CardNote note={note}/>
+    </div>)}
+    {limitMobile && <button type="button" className="font-semibold text-brand-700 lg:hidden" onClick={() => setShowAll(true)}>더 보기</button>}
+  </div>;
+}
+
+function CardNotes({ notes }: { notes: PersonNote[] }) {
+  const [open, setOpen] = useState(false);
+  const ordered = [...notes].sort((a, b) => b.date.localeCompare(a.date));
+  const latest = ordered[0];
+  if (!latest) return <>메모 없음</>;
+  const lines = latest.text.split(/\r\n?|\n/);
+  return <>
+    <details onToggle={event => setOpen(event.currentTarget.open)}>
+      <summary className="cursor-pointer font-semibold text-brand-700">메모 ({notes.length})</summary>
+      {open && <CardNoteList notes={ordered}/>}
+    </details>
+    {!open && <div className="mt-1 flex gap-1">
+      <span className="shrink-0 whitespace-nowrap font-semibold">{displayDate(latest.date)}</span>
+      <span className="truncate">{lines[0]}{lines.length > 1 && "…"}</span>
+    </div>}
+  </>;
+}
+
+function MeetingMemo({ text, compact }: { text: string; compact: boolean }) {
+  const [expanded, setExpanded] = useState(false);
+  const fullText = "whitespace-pre-wrap break-words";
+  if (!compact) return <p className={fullText}>{text}</p>;
+  return <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}
+    className={`block w-full text-left ${expanded ? fullText : "truncate"}`}>
+    {text}
+  </button>;
+}
+
+function MeetingList({ entries, personId, places, past }: {
+  entries: Schedule[];
+  personId: string;
+  places: Map<string, string>;
+  past: boolean;
+}) {
+  const [showAll, setShowAll] = useState(false);
+  const limitMobile = past && !showAll && entries.length > 5;
+  return <div className={past ? "space-y-2 lg:max-h-60 lg:overflow-y-auto" : "space-y-2"}>
+    {entries.map((entry, index) => {
+      const personal = entry.personal[personId];
+      return <div key={entry.id} className={`rounded-xl bg-canvas p-3 text-sm ${limitMobile && index >= 5 ? "hidden lg:block" : ""}`}>
+        <strong>{displayDate(entry.start.slice(0, 10))} {!entry.allDay && entry.start.slice(11)} {meetingTitle(entry)}</strong>
+        {entry.restaurantId && places.has(entry.restaurantId) && <Link className="block break-words py-2 text-brand-700 underline" href={"/restaurants?restaurant=" + encodeURIComponent(entry.restaurantId)}>📍 {places.get(entry.restaurantId)}</Link>}
+        {entry.memo && <MeetingMemo text={entry.memo} compact={past}/>}
+        {personal && <MeetingMemo text={"개인 메모 · " + personal} compact={past}/>}
+      </div>;
+    })}
+    {limitMobile && <button type="button" className="font-semibold text-brand-700 lg:hidden" onClick={() => setShowAll(true)}>더 보기</button>}
+  </div>;
+}
+
 function PersonCard({ person, onEdit, onDelete, events }: { events:React.ReactNode; person: Person & {meetings:Schedule[]; upcoming:Schedule[]; places:Map<string,string>}; onEdit: () => void; onDelete: () => void }) {
+  const [pastOpen, setPastOpen] = useState(false);
+  const latest = person.meetings[0];
   const shades = ["bg-[#e4eee6] text-[#326347]", "bg-[#f4e9d7] text-[#8a5b26]", "bg-[#e7eaf7] text-[#515f8a]", "bg-[#f1e2ec] text-[#875478]"];
   const shade = shades[person.name.charCodeAt(0) % shades.length];
   return <article id={"person-"+person.id} className="scroll-mt-24 card-panel flex min-w-0 flex-col px-5 pt-5 pb-1 transition-shadow hover:shadow-md">
@@ -47,20 +125,23 @@ function PersonCard({ person, onEdit, onDelete, events }: { events:React.ReactNo
       {(person.company||person.jobTitle)&&<div className="flex items-start gap-2.5 text-muted"><Building2 size={17} className="mt-0.5 shrink-0"/><span className="min-w-0 break-words">{[person.company,person.jobTitle].filter(Boolean).join(" · ")}</span></div>}
       {(person.contact||(!person.phoneNumbers.length&&!person.emails.length))&&<div className="flex items-start gap-2.5 text-muted"><ContactRound size={17} className="mt-0.5 shrink-0"/><span className="min-w-0 break-words">{person.contact || "연락처 미등록"}</span></div>}
       {person.birthday&&<div className="flex items-start gap-2.5 text-muted"><Cake size={17} className="mt-0.5 shrink-0"/><span>생일 <span className="ml-1 font-medium text-ink">{displayBirthday(person.birthday)}</span></span></div>}
-      <div className="flex items-start gap-2.5 text-muted"><CalendarDays size={17} className="mt-0.5 shrink-0"/><span>최근 만남 <span className="ml-1 font-medium text-ink">{displayDate(person.lastMet)}</span></span></div>
-      {([["만남 예정",person.upcoming],["지난 만남",person.meetings]] as const).map(([label,entries])=>entries.length>0&&<details key={label} open className="space-y-2">
-        <summary className="cursor-pointer text-sm font-semibold text-brand-700">{label} ({entries.length})</summary>
-        {entries.map(e=><div key={e.id} className="rounded-xl bg-canvas p-3 text-sm">
-          <strong>{displayDate(e.start.slice(0,10))} {!e.allDay&&e.start.slice(11)} {meetingTitle(e)}</strong>
-          {e.restaurantId&&person.places.has(e.restaurantId)&&<Link className="block break-words py-2 text-brand-700 underline" href={"/restaurants?restaurant="+encodeURIComponent(e.restaurantId)}>📍 {person.places.get(e.restaurantId)}</Link>}
-          {e.memo&&<p className="whitespace-pre-wrap break-words">{e.memo}</p>}
-          {e.personal[person.id]&&<p className="whitespace-pre-wrap break-words">개인 메모 · {e.personal[person.id]}</p>}
-        </div>)}
-      </details>)}
-      <div className="flex items-start gap-2.5"><NotebookPen size={17} className="mt-0.5 shrink-0 text-muted"/><div className="min-w-0 flex-1 space-y-2 text-muted">{person.notes.length ? <>
-        {person.notes.slice(0,2).map(note=><div key={note.id}><p className="text-xs font-semibold">{displayDate(note.date)}</p><p className="whitespace-pre-wrap break-words leading-relaxed">{note.text}</p>{note.original&&<details><summary className="cursor-pointer text-xs text-brand-700">원본 보기</summary><p className="whitespace-pre-wrap break-words">{note.original}</p></details>}</div>)}
-        {person.notes.length>2&&<details><summary className="cursor-pointer text-xs font-semibold text-brand-700">지난 기록 {person.notes.length-2}개 더 보기</summary><div className="mt-2 space-y-2">{person.notes.slice(2).map(note=><div key={note.id}><p className="text-xs font-semibold">{displayDate(note.date)}</p><p className="whitespace-pre-wrap break-words">{note.text}</p>{note.original&&<details><summary className="cursor-pointer text-xs text-brand-700">원본 보기</summary><p className="whitespace-pre-wrap break-words">{note.original}</p></details>}</div>)}</div></details>}
-      </> : "메모 없음"}</div></div>
+      <div className="flex min-w-0 items-start gap-2.5 text-muted">
+        <CalendarDays size={17} className="mt-0.5 shrink-0"/>
+        <span className="shrink-0 whitespace-nowrap">최근 만남 <span className="ml-1 font-medium text-ink">{displayDate(person.lastMet)}</span></span>
+        {latest && latest.start.slice(0, 10) === person.lastMet && <span className="min-w-0 truncate text-ink">{meetingTitle(latest)}</span>}
+      </div>
+      {person.upcoming.length > 0 && <details open className="space-y-2">
+        <summary className="cursor-pointer text-sm font-semibold text-brand-700">만남 예정 ({person.upcoming.length})</summary>
+        <MeetingList entries={person.upcoming} personId={person.id} places={person.places} past={false}/>
+      </details>}
+      {person.meetings.length > 0 && <details className="space-y-2" onToggle={event => setPastOpen(event.currentTarget.open)}>
+        <summary className="cursor-pointer text-sm font-semibold text-brand-700">지난 만남 ({person.meetings.length})</summary>
+        {pastOpen && <MeetingList entries={person.meetings} personId={person.id} places={person.places} past/>}
+      </details>}
+      <div className="flex items-start gap-2.5">
+        <NotebookPen size={17} className="mt-0.5 shrink-0 text-muted"/>
+        <div className="min-w-0 flex-1 text-muted"><CardNotes notes={person.notes}/></div>
+      </div>
     </div>
     {events}
     <div className="mt-auto pt-1"><div className="flex justify-end border-t border-line"><RecordActions name={person.name} onEdit={onEdit} onDelete={onDelete}/></div></div>
