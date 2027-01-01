@@ -151,7 +151,7 @@
 {"proposalId":"8b937e5a-7c91-4bc7-ac66-d7cd256fe087","approvalUrl":"https://personal-life-hub-green.vercel.app/approve/8b937e5a-7c91-4bc7-ac66-d7cd256fe087","status":"pending","expiresAt":"2027-01-08T03:10:00.000Z","recordId":null}
 ```
 
-상태 조회는 같은 키로 `GET /api/ext/proposals/{proposalId}`를 사용한다. 상태는 `pending` 승인 대기, `executing` 처리 중, `done` 저장 완료, `cancelled` 취소, `expired` 만료, `conflict` 충돌, `retry` 웹에서 결과 확인 및 재시도 필요다. 완료된 제안만 `recordId`가 있다.
+상태 조회는 같은 키로 `GET /api/ext/proposals/{proposalId}`를 사용한다. 상태는 `pending` 승인 대기, `executing` 처리 중, `done` 저장 완료, `cancelled` 취소, `expired` 만료, `conflict` 충돌, `retry` 웹에서 결과 확인 및 재시도 필요다. 단건 저장이 완료되면 `recordId`를 확인한다. 인사 묶음은 `results`에서 사람별 처리 결과를 확인한다.
 
 ```json
 {"error":{"code":"duplicate","message":"기존 기록을 확인하고 해당 ID를 사용해 주세요.","existingIds":["PERSON_ID"]}}
@@ -165,7 +165,7 @@
 | 404 `not_found` | ID와 제안 소유 키 확인 |
 | 405 `method_not_allowed` | 문서의 HTTP 메서드만 사용 |
 | 409 `duplicate` | `existingIds`로 기존 기록 확인 |
-| 409 `version_conflict` | 최신 일정과 etag 조회 후 다시 확인 |
+| 409 `version_conflict` | 최신 노트 버전 또는 일정 버전과 etag 조회 후 다시 확인 |
 | 409 `request_id_conflict` | 요청 내용이 변경되었다면 별도 ID 사용 |
 | 503 `unavailable`, `calendar_unavailable` | 잠시 후 재시도. 쓰기는 기존 requestId를 유지한다. |
 
@@ -173,4 +173,4 @@
 
 개발은 `.env.local`, 운영은 Vercel Production에서 별도로 설정한다. `EXTERNAL_API_KEY`는 일반용, `EXTERNAL_API_KEY_PICKLE`과 `EXTERNAL_API_KEY_CHATGPT`는 서비스별 키다. 필요한 키만 설정하고 각각 서로 다른 난수 값을 쓴다. 모두 비어 있으면 외부 요청을 거절한다. `EXTERNAL_API_DETAIL_CLIENTS`에는 상세 권한을 줄 이름만 쉼표로 나열한다. 예시는 `pickle,chatgpt`이며 일반 키의 이름은 `default`다. 비어 있으면 민감한 상세 필드는 제공하지 않는다.
 
-대상 DB에 `018-assistant.sql`과 `019-external-proposals.sql`을 순서대로 적용한다. 이미 018을 적용했다면 019만 추가한다. 개발용 키를 운영에서 재사용하지 않는다. 키 교체 후에는 이전 키로 만든 대기 제안에 접근할 수 없으므로 먼저 처리 상태를 확인한다.
+대상 DB에 `db/018-assistant.sql`, `db/019-external-proposals.sql`, `db/020-mcp-grants.sql`, `db/021-greeting-results.sql`을 순서대로 적용한다. 020까지 적용한 DB에는 021만 추가한다. 021은 인사 묶음의 처리 결과를 저장할 `assistant_proposals.greeting_results` 열을 추가한다. 개발용 키를 운영에서 재사용하지 않는다. 키 교체 후에는 이전 키로 만든 대기 제안에 접근할 수 없으므로 먼저 처리 상태를 확인한다.
