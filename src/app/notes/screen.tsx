@@ -105,7 +105,7 @@ function NotePreview({ note, preview, urls }: { note: Note; preview: string; url
         <span className="block break-all text-xs text-muted">{url}</span>
       </span>) : preview}
     </span>
-    {(clipped || urls.length > 2) && <span className="block text-sm font-semibold text-brand-700">? ?? ??</span>}
+    {(clipped || urls.length > 2) && <span className="block text-sm font-semibold text-brand-700">… 전체 보기</span>}
   </>;
 }
 
@@ -530,10 +530,10 @@ export function NotesScreen() {
       onClose={() => setViewerId(undefined)} footer={<>
         {viewer.kind === "memo" && !viewer.pinned && stickerLines(viewer).length > 0 &&
           <CopyButton line={viewer.content} whole/>}
-        <button className="secondary-button" disabled={busy} onClick={() => edit(viewer)}>??</button>
+        <button className="secondary-button" disabled={busy} onClick={() => edit(viewer)}>수정</button>
         <button className="secondary-button text-red-700 dark:text-red-300" disabled={busy}
-          onClick={() => { setError(""); setDeleting(viewer); }}>??</button>
-        <button className="primary-button" disabled={busy} onClick={() => setViewerId(undefined)}>??</button>
+          onClick={() => { setError(""); setDeleting(viewer); }}>삭제</button>
+        <button className="primary-button" disabled={busy} onClick={() => setViewerId(undefined)}>닫기</button>
       </>}>
       {error && !deleting && <p role="alert" className="text-red-700 dark:text-red-300">{error}</p>}
       <div className="divide-y divide-line">
