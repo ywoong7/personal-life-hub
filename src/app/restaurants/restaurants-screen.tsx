@@ -15,7 +15,7 @@ import {Editor} from "../schedule/editor";
 import {newSchedule,timeline,visitedWith,type Schedule} from "@/lib/schedule";
 import {useSchedule} from "@/lib/use-schedule";
 import {VisitTimeline, RestaurantExtra } from "./restaurant-details";
-import { displayLocation, ROOM_OPTIONS, VISIT_OPTIONS, roomLabel, visitLabel, compareRestaurants, restaurantVisits, type RestaurantSort } from "@/lib/restaurants";
+import { displayLocation, displayVisitStatus, ROOM_OPTIONS, VISIT_OPTIONS, roomLabel, visitLabel, compareRestaurants, restaurantVisits, type RestaurantSort } from "@/lib/restaurants";
 
 function VisitBadge({restaurant:r}:{restaurant:Restaurant}) {
   return <span className={`inline-flex shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${r.status==="visited"?"bg-brand-50 text-brand-700":r.status==="planned"?"bg-amber-50 dark:bg-amber-950 text-amber-800 dark:text-amber-200":"bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-200"}`}>{visitLabel(r.status)}</span>;
@@ -148,11 +148,15 @@ export function RestaurantsScreen() {
   const subLocations = useMemo(() => [...new Set(items.filter(r=>!area || r.area===area).map(r=>r.subLocation).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"ko")), [items,area]);
   function chooseArea(value: string) { setArea(value); setSubLocation(""); }
   const visitStats=useMemo(()=>restaurantVisits(timeline(calendar.data?.events??[],calendar.now).past),[calendar.data,calendar.now]);
+  const displayItems = useMemo(() => items.map(restaurant => {
+    const status = displayVisitStatus(restaurant, visitStats);
+    return status === restaurant.status ? restaurant : { ...restaurant, status };
+  }), [items, visitStats]);
   const visible = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase();
-    return items.filter(r => selectedTags.every(tag=>r.details.tags.includes(tag)) && (!sharedVisits || sharedVisits.has(r.id)!==exclude) && (!area || r.area===area) && (!subLocation || r.subLocation===subLocation) && (!status || status === r.status) && (!cuisine||cuisine===r.cuisineCategory) && (!room||room===r.roomAvailability) && (!rating || (rating === "unrated" ? r.rating === null : r.rating !== null && r.rating >= Number(rating))) && [r.name,r.area,r.subLocation,r.cuisineCategory,...r.cuisines,r.review,r.recommendedMenu,...Object.values(r.details).flat()].join(" ").toLocaleLowerCase().includes(needle))
+    return displayItems.filter(r => selectedTags.every(tag=>r.details.tags.includes(tag)) && (!sharedVisits || sharedVisits.has(r.id)!==exclude) && (!area || r.area===area) && (!subLocation || r.subLocation===subLocation) && (!status || status === r.status) && (!cuisine||cuisine===r.cuisineCategory) && (!room||room===r.roomAvailability) && (!rating || (rating === "unrated" ? r.rating === null : r.rating !== null && r.rating >= Number(rating))) && [r.name,r.area,r.subLocation,r.cuisineCategory,...r.cuisines,r.review,r.recommendedMenu,...Object.values(r.details).flat()].join(" ").toLocaleLowerCase().includes(needle))
       .sort((a,b) => compareRestaurants(a,b,sort,visitStats));
-  }, [items, query, area, subLocation, status, rating, cuisine, room, sort, sharedVisits, exclude, visitStats,selectedTags]);
+  }, [displayItems, query, area, subLocation, status, rating, cuisine, room, sort, sharedVisits, exclude, visitStats,selectedTags]);
   const counts=useMemo(()=>{
     const totals=new Map<string,number>();
     for(const r of visible){
@@ -162,7 +166,10 @@ export function RestaurantsScreen() {
   },[visible]);
   function reset() { setSelectedTags([]);setShowFeatures(false);selectCompanion(""); setQuery(""); chooseArea(""); setStatus(""); setRating(""); setCuisine("");setRoom("");setSort("created"); }
   function openAdd() { setForm({ restaurant: null }); }
-  function openEdit(r:Restaurant){setForm({restaurant:r});}
+  function openEdit(r:Restaurant){
+    const original = items.find(item => item.id === r.id);
+    if (original) setForm({restaurant:original});
+  }
   function openDelete(r:Restaurant){setDeleting(r);setDeleteError("");}
   async function confirmDelete() {
     if (!deleting || busy) return;
@@ -177,7 +184,7 @@ export function RestaurantsScreen() {
     {loaded&&!loadError&&<FoodManager items={items} reload={async()=>{await reload();setSelectedTags([]);}}/>}
     {peopleError&&<p role="alert" className="text-red-700 dark:text-red-300">{peopleError}</p>}
     {(calendar.failed||calendar.data?.error)&&<p role="alert" className="text-red-700 dark:text-red-300">일정 동기화에 실패했습니다. 일정 관리에서 다시 시도해 주세요.</p>}
-    <StatTiles stats={[{label:"전체 식당",value:items.length,icon:Utensils},{label:"가본 곳",value:items.filter(r=>r.status==="visited").length,icon:CheckCircle2},{label:"갈 곳",value:items.filter(r=>r.status==="planned").length,icon:Bookmark}]}/>
+    <StatTiles stats={[{label:"전체 식당",value:items.length,icon:Utensils},{label:"가본 곳",value:displayItems.filter(r=>r.status==="visited").length,icon:CheckCircle2},{label:"갈 곳",value:displayItems.filter(r=>r.status==="planned").length,icon:Bookmark}]}/>
     <div className="space-y-3">
       {loaded&&!loadError&&items.some(r=>r.details.sourceRowId)&&
         <p className="rounded-xl border border-line bg-surface px-3 py-2.5 text-xs leading-relaxed text-muted">가져온 식당의 영업 상태·룸·가격은 원본 자료 기준입니다. 방문 전에 최신 정보를 확인하세요.</p>}
@@ -265,7 +272,7 @@ export function RestaurantsScreen() {
 
     {draft&&<Editor event={draft} people={people} connected={!!calendar.data?.connected}
       close={()=>setDraft(undefined)} saved={()=>{setDraft(undefined);calendar.reload();setMessage("일정을 저장했습니다.");}}/>}
-    {form&&<RestaurantForm places={items} restaurant={form.restaurant} onClose={()=>setForm(null)} onSave={async(input,id)=>{await save(input,id);reset();setMessage(id?"식당을 수정했습니다.":"식당을 추가했습니다.");}}/>}
+    {form&&<RestaurantForm places={items} restaurant={form.restaurant} hasVisit={!!form.restaurant && visitStats.has(form.restaurant.id)} onClose={()=>setForm(null)} onSave={async(input,id)=>{await save(input,id);reset();setMessage(id?"식당을 수정했습니다.":"식당을 추가했습니다.");}}/>}
     {deleting&&<ConfirmDelete name={deleting.name} onClose={()=>setDeleting(null)} onConfirm={()=>void confirmDelete()} busy={busy} error={deleteError}/>}
   </section>;
 }
