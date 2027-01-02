@@ -42,13 +42,32 @@ export function site(address: string) {
   return /(^|\.)(youtube\.com|youtu\.be)$/.test(host) ? "YouTube" : host;
 }
 
+const checklistLine = /^- \[([ xX])\]\s+(.*)$/;
+
 export function tasks(note: Note) {
   return note.content.split("\n").flatMap((line, index) => {
-    const match = line.trim().match(/^- \[([ xX])\]\s+(.*)$/);
+    const match = line.trim().match(checklistLine);
     const text = (match?.[2] ?? line).trim();
     if (!text) return [];
     return [{ index, text, done: match ? match[1] !== " " : note.done }];
   });
+}
+
+export function appendNoteLines(note: Note, lines: string[]) {
+  let content = note.content;
+  if (note.kind === "todo") {
+    // Plain lines inherit the card's completion state until explicitly marked.
+    if (note.done) {
+      content = content.split("\n").map(line =>
+        line.trim() && !checklistLine.test(line.trim()) ? "- [x] " + line : line
+      ).join("\n");
+    }
+    lines = lines.map(line => checklistLine.test(line) ? line : "- [ ] " + line);
+  }
+  const separator = content.endsWith("\n") ? "" : "\n";
+  const updated = { ...note, content: content + separator + lines.join("\n") };
+  if (note.kind === "todo") updated.done = tasks(updated).every(item => item.done);
+  return updated;
 }
 
 export function updateTasks(note: Note, items: ReturnType<typeof tasks>) {

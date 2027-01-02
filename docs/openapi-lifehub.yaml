@@ -1716,6 +1716,7 @@ paths:
     patch:
       {
         "operationId": "proposeNoteUpdate",
+        "x-openai-isConsequential": true,
         "summary": "최신 version과 변경할 항목을 하나 이상 지정한다. 완료는 done=true이다.",
         "description": "웹 승인 후 반영한다. approvalUrl을 표시하고 getProposal로 결과를 확인한다. 같은 요청을 재시도할 때만 requestId를 유지한다.",
         "parameters":
@@ -2481,12 +2482,21 @@ components:
             "version": { "type": "integer", "minimum": 1 },
             "title": { "type": "string", "maxLength": 120, "nullable": true },
             "body": { "type": "string", "minLength": 1, "maxLength": 10000 },
+            "appendLines":
+              {
+                "type": "array",
+                "description": "모든 노트 유형에서 본문 끝에 한 줄씩 추가한다. body와 함께 지정할 수 없다. 추가 후 본문은 최대 10000자다. 할 일은 일반 항목을 미완료로 표시하고 체크리스트에서 done을 계산한다.",
+                "minItems": 1,
+                "maxItems": 10000,
+                "items": { "type": "string", "minLength": 1, "maxLength": 10000, "pattern": "^(?=.*\\S)[^\\x00-\\x1f\\x7f\\u202a-\\u202e\\u2066-\\u2069]+$" },
+              },
             "tags":
               { "type": "array", "items": { "type": "string", "maxLength": 50 }, "maxItems": 30 },
             "dueDate": { "type": "string", "format": "date", "nullable": true },
             "done": { "type": "boolean" },
           },
         "required": ["requestId", "version"],
+        "not": { "required": ["body", "appendLines"] },
       }
     UpdatePerson:
       {

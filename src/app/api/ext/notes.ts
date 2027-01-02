@@ -1,6 +1,6 @@
 import type { TransactionSql } from "postgres";
 import { db } from "@/lib/data/database";
-import { labels, links, valid, type Note } from "@/lib/notes";
+import { appendNoteLines, labels, links, valid, type Note } from "@/lib/notes";
 import { proposalId } from "@/lib/external-auth";
 import { allowed, ApiError, duplicate, invalid, missing, text } from "./common";
 
@@ -18,6 +18,7 @@ export async function readNotes(id: string | undefined, kind: string | undefined
 
 export async function proposeNote(input: Record<string, unknown>, id?: string) {
   const keys = ["title", "body", "tags", "dueDate", "done"];
+  if (id) keys.push("appendLines");
   allowed(input, id ? [...keys, "version"] : [...keys, "kind"]);
   if (id && (!keys.some((k) => k in input) || !Number.isInteger(input.version))) invalid();
   const previous = id ? ((await readNotes(id, undefined, true))[0] ?? missing()) : undefined;
@@ -37,18 +38,24 @@ export async function proposeNote(input: Record<string, unknown>, id?: string) {
         : input.dueDate;
   if (!id && typeof input.kind !== "string") invalid();
   if (typeof input.body === "string" && /[\u202a-\u202e\u2066-\u2069]/.test(input.body)) invalid();
-  const item: Note = {
+  let item: Note = {
     id: id ?? crypto.randomUUID(),
     kind: previous?.kind ?? input.kind,
     title,
     content: input.body === undefined ? previous?.body : input.body,
     tags: input.tags === undefined ? (previous?.tags ?? []) : input.tags,
     due,
-    done: input.done === undefined ? (previous?.done ?? false) : input.done,
+    done: input.done === undefined || "appendLines" in input ? (previous?.done ?? false) : input.done,
     version: previous?.version ?? 0,
     pinned: false,
     createdAt: "",
   };
+  if ("appendLines" in input) {
+    const lines = input.appendLines;
+    if ("body" in input || !Array.isArray(lines) || !lines.length || lines.length > 10000) invalid();
+    item = appendNoteLines(item, lines.map(line => text(line, 10000)));
+    if ("done" in input && input.done !== item.done) invalid("추가 후 체크리스트의 완료 상태와 done이 일치해야 합니다.");
+  }
   if (!valid(item) || (item.kind !== "todo" && ("done" in input || "dueDate" in input))) invalid();
   if (!id) {
     const existing =

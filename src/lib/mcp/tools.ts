@@ -319,7 +319,7 @@ export function createServer(scopes: Set<string>) {
   tool(
     "proposeNoteUpdate",
     "노트·할 일 수정 제안",
-    "최신 version과 변경할 항목만 전달한다. 할 일 완료는 done=true이다. tags는 전체 교체한다. 본문 변경 전 사용자에게 확인한다." +
+    "최신 version과 변경할 항목만 전달한다. 본문 교체는 body, 모든 유형의 줄 추가는 appendLines를 사용하며 둘을 함께 보내지 않는다. 할 일 추가 시 일반 항목은 미완료로 표시하고 완료 상태를 자동 계산하므로 done은 생략한다. tags는 전체 교체한다. 본문 변경 전 사용자에게 확인한다." +
       proposal,
     "notes",
     z.strictObject({
@@ -327,7 +327,12 @@ export function createServer(scopes: Set<string>) {
       requestId,
       version: z.number().int().min(1).max(2147483647),
       body: body.optional(),
+      appendLines: z.array(body.regex(/\S/).regex(/^[^\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+$/))
+        .min(1).max(10000).optional()
+        .describe("한 줄씩 추가할 문자열 배열. 할 일은 항목명 또는 - [x] 완료 항목 형식을 사용한다."),
       ...noteFields,
+    }).refine(value => value.body === undefined || value.appendLines === undefined, {
+      message: "body와 appendLines 중 하나만 지정해 주세요.",
     }),
     "PATCH",
     "lifehub.propose",
