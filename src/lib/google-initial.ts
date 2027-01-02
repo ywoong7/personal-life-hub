@@ -4,7 +4,7 @@ import { accountConfig, accessToken, allContacts, writeScope } from "./google-co
 import { contactBaseline } from "./contact-changes";
 import { fromGoogle } from "./compare-contacts";
 import { normalizePhone } from "./contacts";
-import { googleLabels, contactLabels, addLabels } from "./google-labels";
+import { googleLabels, contactLabels, addLabels, isSyncLabel } from "./google-labels";
 
 export async function initialData(source = "기본") {
   const {config,row} = await accountConfig(source);
@@ -19,7 +19,7 @@ export async function initialData(source = "기본") {
 
 export async function initializeBasic(expectedRevision:string, expectedCount:number) {
   const {row,labels,people} = await initialData();
-  if (people.length !== expectedCount || !labels.length || labels.some(label => !/^(개인|업무|생활)\/[^/]+$/.test(label.name))) throw Error("count");
+  if (people.length !== expectedCount || !labels.length || labels.some(label => !isSyncLabel(label.name))) throw Error("count");
   return db().begin(async sql => {
     const [active] = await sql`select account_email from google_contacts_connection where source_name='기본'
       and encrypted_token=${row.encrypted_token} and auto_paused for update`;

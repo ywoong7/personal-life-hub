@@ -1,8 +1,16 @@
 import { readGoogle, type Contact } from "./google-contacts";
 import type { PersonTagCatalog } from "@/types/entities";
 import type { TransactionSql } from "postgres";
+import { UNTAGGED } from "./person-tags";
 
 export type Label = { resourceName:string; name:string };
+
+export function isSyncLabel(name:string) {
+  const [group, tag, extra] = name.split("/");
+  return ["개인","업무","생활","기타"].includes(group) && extra === undefined &&
+    Boolean(tag?.trim()) && tag !== UNTAGGED && tag.trim() !== "미분류(자동)";
+}
+
 export async function googleLabels(access:string) {
   const result: Label[] = [];
   const params = new URLSearchParams({pageSize:"1000"});
@@ -10,7 +18,7 @@ export async function googleLabels(access:string) {
   while (true) {
     const page = await readGoogle("https://people.googleapis.com/v1/contactGroups?" + params,access);
     for (const group of page.contactGroups ?? []) {
-      if (group.groupType === "USER_CONTACT_GROUP" && /^(개인|업무|생활)\/[^/]+$/.test(group.name))
+      if (group.groupType === "USER_CONTACT_GROUP" && isSyncLabel(group.name))
         result.push({resourceName:group.resourceName, name:group.name});
     }
     if (!page.nextPageToken) return result;
@@ -26,14 +34,14 @@ export function contactLabels(contact: Contact, labels:Label[]) {
 }
 
 export function hubLabels(tags:string[], catalog:PersonTagCatalog) {
-  return (catalog.relationGroups ?? []).filter(group => ["개인","업무","생활"].includes(group.name)).flatMap(group => group.tags.filter(tag => tags.includes(tag))
-    .map(tag => group.name + "/" + tag)).sort();
+  return (catalog.relationGroups ?? []).flatMap(group => group.tags.filter(tag => tags.includes(tag))
+    .map(tag => group.name + "/" + tag)).filter(isSyncLabel).sort();
 }
 
 export async function addLabels(sql:TransactionSql, names:string[]) {
   for (const name of new Set(names)) {
     const [group,tag] = name.split("/");
-    if (!group || !tag || name.split("/").length !== 2) throw Error("label");
+    if (!isSyncLabel(name)) throw Error("label");
     const id = ({개인:"personal",업무:"work",생활:"other"} as Record<string,string>)[group] ?? crypto.randomUUID();
     await sql`insert into relation_groups(id,name,position) values (${id},${group},(select coalesce(max(position),0)+1 from relation_groups))
       on conflict (name) do nothing`;
