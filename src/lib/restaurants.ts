@@ -92,6 +92,10 @@ export function restaurantVisits(past:Schedule[]){
   return visits;
 }
 
+export function displayVisitStatus(restaurant: Restaurant, visits: Map<string, VisitStats>): VisitStatus {
+  return visits.has(restaurant.id) ? "visited" : restaurant.status;
+}
+
 export function compareRestaurants(a: Restaurant,b: Restaurant,sort: RestaurantSort,visits:Map<string,VisitStats>) {
   const name=()=>a.name.localeCompare(b.name,"ko");
   if(sort==="name")return name();
