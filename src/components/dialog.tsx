@@ -2,7 +2,7 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
 
-export function Modal({ title, children, onClose, busy = false, wide = false, medium = false, dismissible = false }: { title: string; children: ReactNode; onClose: () => void; busy?: boolean; wide?: boolean; medium?: boolean; dismissible?: boolean }) {
+export function Modal({ title, children, footer, onClose, busy = false, wide = false, medium = false, dismissible = false }: { title: string; children: ReactNode; footer?: ReactNode; onClose: () => void; busy?: boolean; wide?: boolean; medium?: boolean; dismissible?: boolean }) {
   const titleId = useId();
   const backdropPointer = useRef<number | null>(null);
   const ref = useRef<HTMLDialogElement>(null);
@@ -31,14 +31,18 @@ export function Modal({ title, children, onClose, busy = false, wide = false, me
         onClose();
       }
     }}
-    className={"fixed m-auto max-h-[90dvh] w-[calc(100%-1.5rem)] overflow-y-auto rounded-2xl bg-surface text-ink p-0 shadow-2xl " +
-      (wide ? "max-w-6xl" : medium ? "max-w-screen-sm" : "max-w-lg")}>
-    <div className="px-5 pb-5 pt-4 sm:px-7 sm:pb-7 sm:pt-5">
-      <div className="mb-5 flex items-center justify-between gap-4 border-b border-line pb-3">
-        <h2 id={titleId} className="min-w-0 break-words text-xl font-bold tracking-tight">{title}</h2>
+    className={"fixed m-auto w-[calc(100%-1.5rem)] rounded-2xl bg-surface text-ink p-0 shadow-2xl " +
+      (footer ? "max-h-[85dvh] max-w-4xl overflow-hidden" : "max-h-[90dvh] overflow-y-auto " +
+        (wide ? "max-w-6xl" : medium ? "max-w-screen-sm" : "max-w-lg"))}>
+    <div className={"px-5 pb-5 pt-4 sm:px-7 sm:pb-7 sm:pt-5 " + (footer ? "flex max-h-[85dvh] flex-col" : "")}>
+      <div className="mb-5 flex shrink-0 items-center justify-between gap-4 border-b border-line pb-3">
+        <h2 id={titleId} className={"min-w-0 break-words text-xl font-bold tracking-tight " + (footer ? "line-clamp-2" : "")}>{title}</h2>
         <button type="button" disabled={busy} className="icon-button" aria-label="닫기" onClick={onClose}><X size={22}/></button>
       </div>
-      {children}
+      {footer ? <>
+        <div className="min-h-0 overflow-y-auto overscroll-contain">{children}</div>
+        <div className="mt-4 flex shrink-0 flex-wrap justify-end gap-2 border-t border-line pt-3">{footer}</div>
+      </> : children}
     </div>
   </dialog>;
 }

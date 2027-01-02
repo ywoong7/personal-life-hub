@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Camera, Copy, ExternalLink, Mic, MicOff, Pin, Search } from "lucide-react";
 import { ConfirmDelete, Modal } from "@/components/dialog";
 import { useDictation } from "@/lib/use-dictation";
@@ -81,6 +81,32 @@ function LinkTitle({ url, content }: { url: string; content: string }) {
     return () => { active = false; };
   }, [video]);
   return <span className="block break-words font-semibold">{video && title ? title : label}</span>;
+}
+
+function NotePreview({ note, preview, urls }: { note: Note; preview: string; urls: string[] }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [clipped, setClipped] = useState(false);
+  useEffect(() => {
+    const body = ref.current;
+    if (!body) return;
+    const measure = () => setClipped(body.scrollHeight > body.clientHeight);
+    const observer = new ResizeObserver(measure);
+    observer.observe(body);
+    for (const link of body.children) observer.observe(link);
+    measure();
+    return () => observer.disconnect();
+  }, [preview, note.content, note.kind]);
+
+  return <>
+    <span ref={ref} className={"line-clamp-5 whitespace-pre-wrap break-words " +
+      (note.done ? "text-muted line-through" : "")}>
+      {note.kind === "link" ? urls.slice(0, 2).map(url => <span key={url} className="block">
+        <LinkTitle url={url} content={note.content}/>
+        <span className="block break-all text-xs text-muted">{url}</span>
+      </span>) : preview}
+    </span>
+    {(clipped || urls.length > 2) && <span className="block text-sm font-semibold text-brand-700">? ?? ??</span>}
+  </>;
 }
 
 function photoUrl(id: string) {
@@ -399,15 +425,11 @@ export function NotesScreen() {
           aria-label={(note.title || note.content) + " 전체 내용 보기"}>
           {note.title && <span className="block break-words font-bold">{note.title}</span>}
           {ids.length > 0 && <Thumbnail ids={ids}/>}
-          {note.kind === "link" ? urls.map(url => <span key={url} className="block">
-            <LinkTitle url={url} content={note.content}/>
-            <span className="block break-all text-xs text-muted">{url}</span>
-          </span>) : lines.length > 0 && <span className={"block whitespace-pre-wrap break-words " +
-            (note.done ? "text-muted line-through" : "")}>{preview}</span>}
+          {(note.kind === "link" || lines.length > 0) && <NotePreview note={note} preview={preview} urls={urls}/>}
         </button>
-        {note.kind !== "link" && urls.map(url => <a key={url} href={url} target="_blank" rel="noopener noreferrer"
+        {note.kind !== "link" && urls.slice(0, 2).map(url => <a key={url} href={url} target="_blank" rel="noopener noreferrer"
           className="flex items-center gap-2 rounded-xl bg-canvas p-3 text-sm font-bold text-brand-700">
-          <ExternalLink size={16}/><span className="min-w-0 flex-1"><LinkTitle url={url} content={note.content}/></span>
+          <ExternalLink size={16}/><span className="min-w-0 flex-1 line-clamp-2"><LinkTitle url={url} content={note.content}/></span>
         </a>)}
         <div className="flex flex-wrap items-center gap-2 text-sm">
           {note.tags.map(t => <button key={t} className="max-w-full truncate rounded-full bg-brand-50 px-2 py-1 text-brand-700"
@@ -504,7 +526,15 @@ export function NotesScreen() {
     {ready && <p className="text-sm text-muted">일반 목록 {visible.length}건</p>}
     {ready && !visible.length && <p className="py-8 text-center text-muted">표시할 기록이 없습니다.</p>}
     {visible.map(card)}
-    {viewer && <Modal busy={busy} title={viewer.title || (viewer.pinned ? "고정 스티커" : labels[viewer.kind])} medium dismissible onClose={() => setViewerId(undefined)}>
+    {viewer && <Modal busy={busy} title={viewer.title || (viewer.pinned ? "고정 스티커" : labels[viewer.kind])} dismissible
+      onClose={() => setViewerId(undefined)} footer={<>
+        {viewer.kind === "memo" && !viewer.pinned && stickerLines(viewer).length > 0 &&
+          <CopyButton line={viewer.content} whole/>}
+        <button className="secondary-button" disabled={busy} onClick={() => edit(viewer)}>??</button>
+        <button className="secondary-button text-red-700 dark:text-red-300" disabled={busy}
+          onClick={() => { setError(""); setDeleting(viewer); }}>??</button>
+        <button className="primary-button" disabled={busy} onClick={() => setViewerId(undefined)}>??</button>
+      </>}>
       {error && !deleting && <p role="alert" className="text-red-700 dark:text-red-300">{error}</p>}
       <div className="divide-y divide-line">
         {viewer.kind === "memo" && viewer.pinned && stickerLines(viewer).map((line, index) =>
@@ -549,12 +579,6 @@ export function NotesScreen() {
           className="rounded-lg bg-canvas" onClick={() => setZoom(id)}>
           <img className="max-h-72 w-full object-contain" src={photoUrl(id) + "&thumb=1"} alt="첨부 사진"/>
         </button>)}
-      </div>
-      <div className="mt-4 flex justify-end gap-2">
-        {viewer.kind === "memo" && !viewer.pinned && stickerLines(viewer).length > 0 &&
-          <CopyButton line={viewer.content} whole/>}
-        <button className="secondary-button" disabled={busy} onClick={() => edit(viewer)}>수정</button>
-        <button className="primary-button" disabled={busy} onClick={() => setViewerId(undefined)}>닫기</button>
       </div>
     </Modal>}
     {zoom && <PhotoViewer key={zoom} id={zoom} close={() => setZoom(undefined)}/>}
